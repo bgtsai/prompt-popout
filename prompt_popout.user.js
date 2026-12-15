@@ -2,7 +2,7 @@
 // @name               Prompt Popout
 // @name:zh-TW         Prompt Popout 提示詞快選
 // @namespace          https://github.com/bgtsai
-// @version            1.4.2
+// @version            1.5.0
 // @author             bgtsai
 // @description        Adds a handle to the left of AI chat inputs; hover it to pop out your saved prompts and click one to insert it.
 // @description:zh-TW  在 AI 聊天輸入框左側加一個把手，滑過即彈出已存的提示詞清單，點選即填入。
@@ -14,6 +14,7 @@
 // @match              *://claude.ai/*
 // @match              *://chatgpt.com/*
 // @match              *://gemini.google.com/*
+// @match              *://grok.com/*
 // @grant              GM_getValue
 // @grant              GM_setValue
 // @grant              GM_registerMenuCommand
@@ -40,11 +41,12 @@
   const DEFAULT_TAG_FG = '#ffffff';
   const ACCENT_COLOR = '#d97757';            // 主按鈕色
   // 把手 hover／清單開啟時的顏色，跟各站主色走（使用者指定）：
-  // Claude 陶土橘；ChatGPT 主色是黑（深色主題反過來用白，否則黑底看不到）；Gemini 沒有明顯主色，用 Google 藍（深色主題用淺藍）
+  // 深淺兩色依頁面底色亮度選用；黑色在深色頁面看不見時改白
   const SITE_ACTIVE_COLOR = {
     claude: { light: '#d97757', dark: '#d97757' },
     chatgpt: { light: '#3a83f7', dark: '#3a83f7' },  // 取自 ChatGPT 語音鈕的藍（使用者截圖量測 rgb(58,131,247)）
     gemini: { light: '#000000', dark: '#ffffff' },   // 深色頁面黑色看不見，改用白
+    grok: { light: '#1084fe', dark: '#1084fe' },     // 取自 Grok 送出鈕的藍（實機讀 computed style 換算）
   };
 
   const CARD_SEARCH_MAX_DEPTH = 12;          // 從輸入框往上找卡片的最大層數
@@ -52,6 +54,7 @@
   const FALLBACK_RADIUS_PX = 14;             // 讀不到圓角時的預設值
   const PILL_WIDTH_PX = 6;                   // 燈條寬（必須偶數才能在偶數寬區塊中正中）
   const PILL_HALF_PX = PILL_WIDTH_PX / 2;
+  const PILL_MIN_LENGTH_PX = 24;             // 燈條最短長度：Grok 單行輸入框是整個半圓的膠囊形，照圓心算會縮成一個點
   const TRIGGER_OUTER_SLACK_PX = 4;          // 觸發區往卡片外多放寬的距離
   const POPUP_GAP_PX = 4;                    // 清單與把手的間距
   const POPUP_MOUSE_FROM_BOTTOM_PX = 24;     // 開啟時滑鼠高度落在清單下緣往上多少
@@ -80,6 +83,11 @@
     gemini: {
       input: ['rich-textarea div.ql-editor[contenteditable="true"]', 'div.ql-editor[contenteditable="true"]'],
       send: ['button.send-button.submit', 'button:has(mat-icon[data-mat-icon-name="send"])', '.send-button-container button'],
+    },
+    grok: {
+      // 頁面上另有一個 aria-hidden 的 textarea，不可用寬鬆的 textarea 選擇器
+      input: ['div[data-query-bar-editor][contenteditable="true"]', 'form div.ProseMirror[contenteditable="true"]'],
+      send: ['button[data-testid="chat-submit"]', 'form:has(div[data-query-bar-editor]) button[type="submit"]'],
     },
   };
 
@@ -235,6 +243,7 @@
     if (h === 'claude.ai' || h.endsWith('.claude.ai')) return 'claude';
     if (h === 'chatgpt.com' || h.endsWith('.chatgpt.com')) return 'chatgpt';
     if (h === 'gemini.google.com') return 'gemini';
+    if (h === 'grok.com' || h.endsWith('.grok.com')) return 'grok';
     return null;
   }
   const SITE = detectSite();
@@ -444,8 +453,9 @@
   position: absolute;
   width: ${PILL_WIDTH_PX}px;
   left: var(--pp-pill-off);
-  top: var(--pp-pill-off);
-  bottom: var(--pp-pill-off);
+  /* 卡片夠高時兩端對齊圓角圓心；太矮時改成置中、維持最短長度 */
+  top: min(var(--pp-pill-off), calc(50% - ${PILL_MIN_LENGTH_PX / 2}px));
+  bottom: min(var(--pp-pill-off), calc(50% - ${PILL_MIN_LENGTH_PX / 2}px));
   border-radius: 999px;
   background-color: var(--pp-pill);
   pointer-events: none;

@@ -18,7 +18,7 @@
 - `@homepageURL https://github.com/bgtsai/prompt-popout`
 - `@supportURL https://github.com/bgtsai/prompt-popout/issues`
 - `@updateURL` 與 `@downloadURL`：`https://raw.githubusercontent.com/bgtsai/prompt-popout/main/prompt_popout.user.js`
-- `@match`：`*://claude.ai/*`、`*://chatgpt.com/*`、`*://gemini.google.com/*`
+- `@match`：`*://claude.ai/*`、`*://chatgpt.com/*`、`*://gemini.google.com/*`、`*://grok.com/*`（v1.5.0；不含 x.com 裡的 Grok）
 - `@grant`：只用到的 GM 函式（值的讀寫、註冊選單指令、GM_info 可直接用）
 - `@run-at document-end`、`@noframes`
 
@@ -46,6 +46,7 @@
 | claude.ai | `div[data-testid="chat-input"]`、`div.ProseMirror[contenteditable="true"]` | `button[data-testid="chat-input-send"]`、`button[aria-label="Send message"]`、`button[aria-label="傳送訊息"]` |
 | chatgpt.com | `[data-composer-input] div.ProseMirror[contenteditable="true"]`（v1.4.2，ChatGPT 已拿掉 `#prompt-textarea`）、`#prompt-textarea`、`form div.ProseMirror[contenteditable="true"]`、`div.ProseMirror[contenteditable="true"]`、`textarea[name="prompt-textarea"]` | `[data-testid="send-button"]`、`#composer-submit-button` |
 | gemini.google.com | `rich-textarea div.ql-editor[contenteditable="true"]`、`div.ql-editor[contenteditable="true"]` | `button.send-button.submit`、`button:has(mat-icon[data-mat-icon-name="send"])`、`.send-button-container button` |
+| grok.com（v1.5.0） | `div[data-query-bar-editor][contenteditable="true"]`、`form div.ProseMirror[contenteditable="true"]` | `button[data-testid="chat-submit"]`（有文字才出現）、`form:has(div[data-query-bar-editor]) button[type="submit"]` |
 
 - 選擇器若含 `:has` 而瀏覽器不支援會丟例外，嘗試時要個別 try/catch 後續試下一個。
 - 輸入框都是 contenteditable 富文字編輯器（Claude／ChatGPT 是 ProseMirror，Gemini 是 Quill），也可能是 textarea。**直接改 DOM 會被編輯器還原或送出空字串**，必須走瀏覽器的編輯指令（`document.execCommand`）讓編輯器自己的輸入管線處理；失敗時備援為派送一個帶 `text/plain` 的 paste 事件；最後派送 input 事件。textarea 則用原生 value setter 設值後派送 input 事件。
@@ -84,8 +85,9 @@
 
 - 寬 6px（必須是偶數，否則 W 為偶數時無法正中）、`border-radius:999px` 膠囊形、`pointer-events:none`。
 - 兩端半圓的圓心＝卡片左側圓角的圓心：`left = R − 3`、`top = R − 3`、`bottom = R − 3`（px，用取整後的 R）。
+- 最短 24px（v1.5.0）：照上式算出來不到 24px 時，改為上下置中、長 24px。為 Grok 單行輸入框（高 58px、圓角 29px）而加，其他網站的卡片夠高、不受影響。
 - 平常顏色＝頁面底色疊上 20% 黑（深色頁面改疊 25% 白），換算成不透明色。
-- 滑過把手或清單開啟時換成該站主色（v1.1.0）：Claude `#d97757`；ChatGPT `#3a83f7`（v1.4.1，取自 ChatGPT 語音鈕的藍）；Gemini 淺色 `#000000`／深色 `#ffffff`（v1.4.1）（深淺依頁面底色亮度判斷）。顏色變化有約 120 ms 過渡。
+- 滑過把手或清單開啟時換成該站主色（v1.1.0）：Claude `#d97757`；ChatGPT `#3a83f7`（v1.4.1，取自 ChatGPT 語音鈕的藍）；Gemini 淺色 `#000000`／深色 `#ffffff`（v1.4.1）；Grok `#1084fe`（v1.5.0，取自送出鈕）（深淺依頁面底色亮度判斷）。顏色變化有約 120 ms 過渡。
 
 ### 5.5 顏色讀取
 

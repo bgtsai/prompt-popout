@@ -2,13 +2,13 @@
 
 # Prompt Popout
 
-Keep the prompts you use all the time one hover away. Prompt Popout puts a slim handle next to the chat box on Claude, ChatGPT and Gemini. Hover over it to bring up your saved prompts, then click one to drop it into the chat box.
+Keep the prompts you use all the time one hover away. Prompt Popout puts a slim handle next to the chat box on Claude, ChatGPT, Gemini and Grok. Hover over it to bring up your saved prompts, then click one to drop it into the chat box.
 
 ![Prompt Popout menu](docs/img/menu.en.png)
 
 ## Features
 
-- **A handle by the chat box** — a narrow strip appears on the left of the chat box. When you hover over it or the list is open, it lights up in the site's own colour (orange on Claude, black on ChatGPT, blue on Gemini).
+- **A handle by the chat box** — a narrow strip appears on the left of the chat box. When you hover over it or the list is open, it lights up in the site's own colour (orange on Claude, blue on ChatGPT and Grok, black on Gemini).
 - **Pop-out list** — the list opens right next to the handle, level with your pointer. Hover to open it, or tap on a touch screen.
 - **Fill-in blanks** — put `[blank]` in a prompt and you'll be asked what to put there before it's inserted, so you never have to hunt through the text to change a word. Turned on by default for new prompts.
 - **Auto-send** — optionally hit send for you once the text is in.

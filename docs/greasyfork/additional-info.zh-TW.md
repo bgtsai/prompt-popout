@@ -1,4 +1,4 @@
-常用的提示詞存起來，要用的時候不必再複製貼上。安裝後，**Claude**、**ChatGPT**、**Gemini** 的輸入框左邊會多一條把手，滑鼠移過去就跳出你的提示詞清單，點一下就填進輸入框。
+常用的提示詞存起來，要用的時候不必再複製貼上。安裝後，**Claude**、**ChatGPT**、**Gemini**、**Grok** 的輸入框左邊會多一條把手，滑鼠移過去就跳出你的提示詞清單，點一下就填進輸入框。
 
 <img src="https://raw.githubusercontent.com/bgtsai/prompt-popout/main/docs/img/menu.zh-TW.png" alt="Prompt Popout 清單" width="520">
 

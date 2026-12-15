@@ -1,4 +1,4 @@
-// Prompt Popout 回歸測試：三引擎 × 三個網站的模擬頁（不需要真實網站）
+// Prompt Popout 回歸測試：三引擎 × 四個網站的模擬頁（不需要真實網站）
 // 用法：node tests/regress.js [腳本路徑，預設 repo 根目錄的腳本] [截圖輸出目錄]
 'use strict';
 const fs = require('fs');
@@ -8,7 +8,7 @@ const PW = require(process.env.PW_MODULE || '/home/claude/.npm-global/lib/node_m
 const SCRIPT = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'prompt_popout.user.js'), 'utf8');
 const SHOT_DIR = process.argv[3] || '';
 const ENGINES = (process.env.ENGINES || 'chromium,firefox,webkit').split(',');
-const SITES = (process.env.SITES || 'claude,chatgpt,gemini').split(',');
+const SITES = (process.env.SITES || 'claude,chatgpt,gemini,grok').split(',');
 
 // GM API 模擬：同步與 Promise 兩種介面都給
 const SHIM = `
@@ -66,7 +66,27 @@ const PAGES = {
       ed.addEventListener('input',()=>{b.setAttribute('aria-disabled',ed.innerText.trim()?'false':'true');});
       b.addEventListener('click',()=>{if(b.getAttribute('aria-disabled')!=='true')__sent.push(ed.innerText);});</script></body></html>`,
   },
+  grok: {
+    url: 'https://grok.com/',
+    // 照 2026-12 實機量到的結構：卡片是 form、單行高 58px 圓角 29px、送出鈕有文字才出現（實機另有一個 aria-hidden 的 textarea，這裡沒放，因為填空測試會數 textarea）
+    html: `<!doctype html><html><head><style>body{margin:0;background:rgb(249,248,246);font:16px sans-serif}.wrap{padding:200px 120px}
+      .card{position:relative;box-sizing:border-box;min-height:58px;border-radius:29px;background:#fff;padding:12px 16px;border:1px solid rgba(0,0,0,.08);overflow:clip;display:flex;align-items:center}
+      .ProseMirror{flex:1;outline:none;line-height:24px}.ProseMirror p{margin:0}</style></head>
+      <body><div class="wrap"><form class="card"><div class="tiptap ProseMirror" contenteditable="true" data-query-bar-editor="true" role="textbox"><p><br></p></div>
+      <span id="slot"><button type="button" aria-label="語音模式">v</button></span></form></div>
+      <script>window.__sent=[];const ed=document.querySelector('[data-query-bar-editor]'),slot=document.getElementById('slot');
+      ed.addEventListener('input',()=>{slot.innerHTML=ed.innerText.trim()?'<button type="submit" data-testid="chat-submit">s</button>':'<button type="button">v</button>';});
+      document.querySelector('form').addEventListener('submit',(e)=>{e.preventDefault();__sent.push(ed.innerText);});</script></body></html>`,
+  },
 };
+
+// 標頭的啟動範圍：雲端是直接注入腳本，測不到 @match，所以另外比對
+function headerCheck() {
+  const pats = [...SCRIPT.matchAll(/^\/\/ @match\s+(\S+)/gm)].map((m) => new RegExp('^' + m[1].replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/^\*:/, 'https?:').replace(/\*/g, '.*') + '$'));
+  const hit = (u) => pats.some((r) => r.test(u));
+  for (const u of ['https://grok.com/', 'https://grok.com/c/abc', 'https://claude.ai/new', 'https://chatgpt.com/', 'https://gemini.google.com/app']) check(`[標頭] 啟動 ${u}`, hit(u));
+  for (const u of ['https://x.com/i/grok', 'https://notgrok.com/', 'https://grok.com.evil.test/']) check(`[標頭] 不啟動 ${u}`, !hit(u));
+}
 
 const results = [];
 function check(name, cond, detail) {
@@ -124,7 +144,7 @@ async function runSite(engineName, browser, site) {
   let { ctx, page, errors } = await setup(browser, site, { 'pp.prompts': [], 'pp.tags': [] });
   const before = { right: 1100 - 120 };
   const cb = await cardBox(page);
-  const radius = site === 'claude' ? 16 : site === 'chatgpt' ? 28 : 24;
+  const radius = site === 'claude' ? 16 : site === 'chatgpt' ? 28 : site === 'grok' ? 29 : 24;
   const W = radius * 2;
   check(`${tag} 卡片加上 pp- class`, /\bpp-/.test(cb.cls), cb.cls);
   check(`${tag} 卡片右緣不動`, Math.abs(cb.right - before.right) < 1.5, { now: cb.right, before: before.right });
@@ -136,7 +156,16 @@ async function runSite(engineName, browser, site) {
   check(`${tag} 輸入內容往右讓出 2R=${W}px`, Math.abs(inputLeft - (120 + bl + 16 + W)) < 1.5, { inputLeft, expected: 120 + bl + 16 + W });
   check(`${tag} 燈條寬 6px`, cb.afterW === '6px', cb.afterW);
   check(`${tag} 燈條 left=R-3`, Math.abs(parseFloat(cb.afterL) - (radius - 3)) < 0.6, cb.afterL);
-  check(`${tag} 燈條 top=R-3`, Math.abs(parseFloat(cb.afterT) - (radius - 3)) < 0.6, cb.afterT);
+  // Grok 單行只有 58px 高（內距框 56px）：燈條改為置中、最短 24px → top=(56-24)/2
+  const pillTop = site === 'grok' ? 16 : radius - 3;
+  check(`${tag} 燈條 top=${pillTop}`, Math.abs(parseFloat(cb.afterT) - pillTop) < 0.6, cb.afterT);
+  if (site === 'grok') {
+    const pill = await page.evaluate(async () => {
+      const c = document.querySelector('.card'); const g = () => { const s = getComputedStyle(c, '::after'); return [parseFloat(s.top), parseFloat(s.height)]; };
+      const one = g(); c.style.height = '156px'; await new Promise((r) => setTimeout(r, 50)); const many = g(); c.style.height = ''; return { one, many };
+    });
+    check(`${tag} 燈條單行 24px、多行恢復對齊圓心`, Math.abs(pill.one[1] - 24) < 0.6 && Math.abs(pill.many[0] - 26) < 0.6, pill);
+  }
   check(`${tag} 區塊寬=2R+分隔線`, Math.abs(parseFloat(cb.beforeW) - W) <= 2.01, cb.beforeW);
   if (site === 'claude') {
     check(`${tag} 區塊底色=頁面底色`, cb.beforeBg === 'rgb(250, 249, 245)', cb.beforeBg);
@@ -159,7 +188,7 @@ async function runSite(engineName, browser, site) {
     check(`${tag} 清單寬 320`, Math.abs(m.width - 320) < 1, m.width);
     check(`${tag} 清單在把手右側 (卡片左+W+4)`, Math.abs(m.left - (cb.left + W + 4)) < 1.5, { left: m.left, expected: cb.left + W + 4 });
     check(`${tag} 空狀態文字`, /還沒有提示詞/.test(m.text), m.text);
-    const ACTIVE = { claude: 'rgb(217, 119, 87)', chatgpt: 'rgb(58, 131, 247)', gemini: 'rgb(0, 0, 0)' }[site];
+    const ACTIVE = { claude: 'rgb(217, 119, 87)', chatgpt: 'rgb(58, 131, 247)', gemini: 'rgb(0, 0, 0)', grok: 'rgb(16, 132, 254)' }[site];
     check(`${tag} 燈條變該站主色`, (await cardBox(page)).afterBg === ACTIVE, (await cardBox(page)).afterBg);
     if (SHOT_DIR && site === 'claude') await page.screenshot({ path: path.join(SHOT_DIR, `${engineName}_${site}_open_empty.png`), clip: { x: cb.left - 10, y: cb.top - 20, width: 420, height: 200 } });
   }
@@ -259,6 +288,7 @@ async function runSite(engineName, browser, site) {
   await sleep(300);
   const ins = await page.evaluate(() => { const ed = document.querySelector('[contenteditable=true]'); return { text: ed.innerText, ps: ed.querySelectorAll('p').length }; });
   check(`${tag} 插入文字`, /line one/.test(ins.text) && /line three/.test(ins.text), ins);
+  if (SHOT_DIR && site === 'grok') await page.screenshot({ path: path.join(SHOT_DIR, `${engineName}_grok_text.png`) });
   if (site === 'claude') check(`${tag} Claude 多行成獨立段落（≥3 段）`, ins.ps >= 3, ins);
   // 填空 + 自動送出
   await page.mouse.move(5, 5); await sleep(500);
@@ -389,6 +419,7 @@ async function runSite(engineName, browser, site) {
 
 (async () => {
   if (SHOT_DIR) fs.mkdirSync(SHOT_DIR, { recursive: true });
+  headerCheck();
   for (const e of ENGINES) {
     const browser = await PW[e].launch();
     for (const s of SITES) {

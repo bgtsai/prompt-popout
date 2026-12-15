@@ -1,4 +1,4 @@
-Keep the prompts you use all the time one hover away. Prompt Popout puts a slim handle next to the chat box on **Claude**, **ChatGPT** and **Gemini**. Hover over it to bring up your saved prompts, then click one to drop it into the chat box.
+Keep the prompts you use all the time one hover away. Prompt Popout puts a slim handle next to the chat box on **Claude**, **ChatGPT**, **Gemini** and **Grok**. Hover over it to bring up your saved prompts, then click one to drop it into the chat box.
 
 <img src="https://raw.githubusercontent.com/bgtsai/prompt-popout/main/docs/img/menu.en.png" alt="Prompt Popout menu" width="520">
 
