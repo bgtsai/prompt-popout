@@ -18,9 +18,49 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 
 真實網站的選擇器要實機確認。
 
-## 目前狀態（交接，2026-10-23）
+## 目前狀態（交接，2026-12-15）
 
-- 最新版本 **v1.6.0**（回收桶，規格第 15 節；Enter 圖示統一 SVG；按鈕改浮起來）。下一批 v1.7.0：用 GitHub 私人 repo 同步，使用者已同意設計（GM_xmlhttpRequest＋@connect api.github.com、逐筆比 updatedAt、預設關閉），等 v1.6.0 實測沒問題再做。v1.5.2（Gemini 2026-12 改版：編輯器換成 Lexical，選擇器、插入方式、9999px 圓角都已處理；在實機 Chrome 首頁驗過結構與多行插入；paste 在 Firefox 不可行，見規格第 4 節）。v1.5.1（支援 grok.com；燈條最短 24px；Grok 自己用卡片 ::before 畫陰影，已處理衝突。選擇器、送出鈕標記、多行插入已在實機 Chrome 首頁量過；已有對話的頁面、深色主題、Firefox 未確認）。v1.4.2（修正：蓋在把手位置上的連結被攔走、變成開清單；ChatGPT 輸入框選擇器更新。成因是推論，使用者安裝後回報正常）。v1.4.1（燈條主色：ChatGPT 藍 #3a83f7、Gemini 黑／深色頁白）。v1.4.0：把手改為往卡片內縮（卡片維持網站原大小，內容往右讓出 W），v1.3.x 是往外凸出。功能：把手＋彈出清單、填空（新增預設勾選）、自動送出、標籤（編輯頁可直接新增標籤）、匯入匯出、編輯頁「詳細說明」（填空、自動送出）、第一次安裝放入中英文範例、介面依瀏覽器語言中／英。
-- 已發表到 Greasy Fork：https://greasyfork.org/en/scripts/601742-prompt-popout ，「管理」頁設定為**自動同步**——腳本與 `docs/greasyfork/additional-info.en.md`／`.zh-TW.md` 都從本 repo 的 raw 網址同步，推送 main 即可，不用回 Greasy Fork 貼。標頭的 `@name:zh-TW`／`@description:zh-TW` 必須保留（有中文說明就必須有中文名稱）。在 Greasy Fork 上操作要用 Chrome（Firefox 上部分按鈕沒反應）。
-- 改 README 截圖或說明檔截圖：`node tests/shot.js` 重拍；Greasy Fork 說明檔的圖用 `<img width="原圖寬一半">`。
-- 尚未實機確認：ChatGPT、Gemini 的真實選擇器。使用者回報異常時先請他截圖或用 $0 抓元素。
+- 最新版本 **v1.6.0**，已在 `main`：支援 Claude、ChatGPT、Gemini、Grok；回收桶（規格第 15 節）；四個網站共用 SVG 圖示；按鈕為浮起來的樣式。使用者在自己的瀏覽器測過 v1.6.0，回報沒什麼問題。舊版本說明在 `docs/開發紀錄.md`。
+- 推送 `main` 就等於發布：Greasy Fork（https://greasyfork.org/en/scripts/601742-prompt-popout ）自動同步腳本與 `docs/greasyfork/` 兩份說明。所以流程固定為：先推測試分支 → 使用者實測回報正常 → 才併入 `main`。
+- 標頭的 `@name:zh-TW`／`@description:zh-TW` 必須保留。在 Greasy Fork 上操作要用 Chrome。
+- 改截圖：`node tests/shot.js`；Greasy Fork 說明檔的圖用 `<img width="原圖寬一半">`。
+- 雲端缺 Firefox／WebKit 時：在 playwright 套件的目錄跑 `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw npx playwright install firefox webkit`，Chromium 用 `/opt/pw-browsers` 的連結過去。全套約 6 分鐘，用 `ENGINES=`、`SITES=` 縮小範圍。
+
+## 下一步：v1.7.0 同步（設計已定案、已授權開工）
+
+使用者看過設計與 mockup 後同意「照建議直接改」，並已建好私人 repo。v1.6.0 沒問題之後就做這批。
+
+**資料放哪**
+- 使用者自己的 GitHub 私人 repo，一個 JSON 檔，用 contents API 讀寫（更新要帶 sha；409 就重抓、合併、再寫，最多重試幾次）。
+- 一律走 `GM_xmlhttpRequest`＋`@connect api.github.com`：網站的 CSP 會擋頁面 fetch（Grok 實測）。
+- 權杖：fine-grained、只限那一個 repo 的 Contents 讀寫、不設到期日（使用者定）。由使用者自己產生並貼進介面；只存在該瀏覽器的 GM 儲存，不進匯出檔、不上傳、不寫進 log，介面只顯示頭尾各 4 碼。
+- 預設關閉，沒設定就完全不連線（Greasy Fork 有其他使用者）。
+
+**何時同步**
+- 打開網頁、切回分頁時抓一次；新增、修改、刪除、還原、調順序後 3 秒上傳，連續修改合併成一次。連不上先存本機，恢復後補傳。
+
+**怎麼合併**
+- 逐筆比時間，留較晚的：`updatedAt`（v1.6.0 起寫入，舊資料沒有視為 0）、回收桶的 `deletedAt`、永久刪除的時間。
+- 永久刪除要留一筆只有 id 與時間的紀錄，否則會被另一個瀏覽器同步回來。v1.6.0 的永久刪除沒有留，同步開啟前不影響。
+- 排列順序是整份清單的性質，要另外記一個時間，晚的那份為準，不在裡面的 id 補在後面。
+- 回收桶共用，在一邊刪的可以到另一邊還原。
+- 第一次開啟：兩邊合併，內容完全相同的只留一筆（兩個瀏覽器的 id 不同，範例提示詞也會重複）；標籤依名稱合併。
+- 上傳前重讀本機資料：使用者可能開好幾個分頁。
+
+**介面**（mockup 第 2、6、7、8 區，使用者已同意；網址在交接的開場白）
+- 管理視窗底部加〔同步〕，排在〔回收桶〕後面。
+- 還沒設定：三步驟說明（建 repo、產生權杖兩個預先填好的網址）、repo 名稱欄、權杖欄、〔開始同步〕〔關閉〕。
+- 正常：狀態與多久前、repo 連結、權杖頭尾 4 碼；左〔停止同步〕，右〔立即同步〕〔關閉〕。停止同步只清掉這個瀏覽器的權杖，不是紅字。
+- 失敗：紅字寫出原因、上次成功時間、可直接貼新權杖；〔重新連線〕。跳出選單的〔管理〕亮紅點。失敗不能默默停掉。
+
+**要講清楚的代價**：repo 會保留歷史，「永久刪除」刪不掉歷史裡的內容。
+
+**測試**：用假的 GitHub 伺服器（GM_xmlhttpRequest 替身）模擬兩個瀏覽器：同時改、一邊刪一邊改、409、401、斷網補傳、第一次合併去重。產生權杖網址的預填參數還沒查證，要先查官方文件。
+
+## 待使用者決定
+
+- 編輯頁與填空視窗的按鈕目前是「取消」在左、主要按鈕在右，跟使用者定的「主要在左、取消在最右」相反；已告知，還沒回覆。動之前先問。
+
+## 尚未實機確認
+
+- Grok、Gemini 已有對話的頁面與深色主題；多分頁同時操作回收桶。
