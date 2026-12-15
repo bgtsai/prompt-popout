@@ -326,6 +326,42 @@ async function runSite(engineName, browser, site) {
   check(`${tag} 無頁面錯誤（有資料）`, errors.length === 0, errors.slice(0, 3));
   await ctx.close();
 
+  // ── 2b. 把手不搶別的元素（v1.4.2：在 ChatGPT 按下載連結卻跳出清單）
+  ({ ctx, page, errors } = await setup(browser, site, JSON.parse(JSON.stringify(SAMPLE))));
+  const c4 = await cardBox(page);
+  const lx = c4.left + radius, ly = (c4.top + c4.bottom) / 2;
+  await page.evaluate(([x, y]) => {
+    window.__dl = 0;
+    const a = document.createElement('a'); a.href = '#f'; a.id = 'dl'; a.textContent = 'dl';
+    a.style.cssText = `position:fixed;z-index:99;left:${x - 15}px;top:${y - 10}px;width:30px;height:20px`;
+    a.addEventListener('click', (e) => { if (!e.defaultPrevented) window.__dl++; e.preventDefault(); });
+    document.body.appendChild(a);
+  }, [lx, ly]);
+  await page.mouse.move(lx, ly); await sleep(500);
+  check(`${tag} 滑過蓋在把手上的連結不開清單`, !(await menuState(page)));
+  await page.mouse.click(lx, ly); await sleep(150);
+  check(`${tag} 蓋在把手上的連結點得到、不開清單`, (await page.evaluate(() => window.__dl)) === 1 && !(await menuState(page)));
+  await page.evaluate(() => { document.getElementById('dl').style.top = '0'; document.querySelector('.card').style.display = 'none'; });
+  await page.evaluate(() => { window.__dl = 0; document.getElementById('dl').click(); }); await sleep(150);
+  check(`${tag} 卡片隱藏時，程式觸發的 (0,0) 點擊不被攔`, (await page.evaluate(() => window.__dl)) === 1 && !(await menuState(page)));
+  await page.evaluate(() => { document.getElementById('dl').remove(); document.querySelector('.card').style.display = ''; });
+  await page.mouse.move(5, 5); await sleep(400);
+  await page.mouse.move(c4.left - 3, ly); await sleep(450);
+  check(`${tag} 把手左邊放寬的 4px 仍可開清單`, !!(await menuState(page)));
+  if (site === 'chatgpt') {
+    // 2026-12 的結構：沒有 #prompt-textarea，且對話內容裡先出現另一個編輯器
+    const pick = await page.evaluate(async () => {
+      const ed = document.getElementById('prompt-textarea'); ed.removeAttribute('id'); ed.parentElement.setAttribute('data-composer-input', '');
+      const b = document.createElement('div'); b.id = 'block'; b.style.borderRadius = '12px';
+      b.innerHTML = '<div class="ProseMirror" contenteditable="true">x</div>';
+      document.body.prepend(b);
+      await new Promise((r) => setTimeout(r, 300));
+      return { card: document.querySelector('.card').classList.contains('pp-card'), block: !!document.querySelector('#block.pp-card, #block .pp-card') };
+    });
+    check(`${tag} 對話內容裡有別的編輯器時，把手仍在聊天輸入框`, pick.card && !pick.block, pick);
+  }
+  await ctx.close();
+
   // ── 3. 英文介面
   ({ ctx, page, errors } = await setup(browser, site, {}, 'en-US'));
   const c3 = await cardBox(page);

@@ -44,7 +44,7 @@
 | 網站 | 輸入框選擇器（依序嘗試） | 送出鈕選擇器（依序嘗試） |
 |---|---|---|
 | claude.ai | `div[data-testid="chat-input"]`、`div.ProseMirror[contenteditable="true"]` | `button[data-testid="chat-input-send"]`、`button[aria-label="Send message"]`、`button[aria-label="傳送訊息"]` |
-| chatgpt.com | `#prompt-textarea`、`div.ProseMirror[contenteditable="true"]`、`textarea[name="prompt-textarea"]` | `[data-testid="send-button"]`、`#composer-submit-button` |
+| chatgpt.com | `[data-composer-input] div.ProseMirror[contenteditable="true"]`（v1.4.2，ChatGPT 已拿掉 `#prompt-textarea`）、`#prompt-textarea`、`form div.ProseMirror[contenteditable="true"]`、`div.ProseMirror[contenteditable="true"]`、`textarea[name="prompt-textarea"]` | `[data-testid="send-button"]`、`#composer-submit-button` |
 | gemini.google.com | `rich-textarea div.ql-editor[contenteditable="true"]`、`div.ql-editor[contenteditable="true"]` | `button.send-button.submit`、`button:has(mat-icon[data-mat-icon-name="send"])`、`.send-button-container button` |
 
 - 選擇器若含 `:has` 而瀏覽器不支援會丟例外，嘗試時要個別 try/catch 後續試下一個。
@@ -98,6 +98,7 @@
 ### 5.6 觸發區
 
 - 判定以 document 上的滑鼠座標為準（偽元素無法綁事件）：x 在「卡片左緣 − 外框線寬 − 4px」到「卡片左緣 + W」之間，y 在卡片上下緣（含外框線寬）之間。
+- 座標之外，事件目標必須是卡片本身、卡片內的元素或卡片的祖先（v1.4.2）。別的元素（下載連結、選單）蓋在把手位置上時不算觸發區，點擊與滑過都交還給網站。卡片沒有版面（寬或高為 0）時一律不算。
 
 ## 6. 彈出清單
 

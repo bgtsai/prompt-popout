@@ -2,7 +2,7 @@
 // @name               Prompt Popout
 // @name:zh-TW         Prompt Popout 提示詞快選
 // @namespace          https://github.com/bgtsai
-// @version            1.4.1
+// @version            1.4.2
 // @author             bgtsai
 // @description        Adds a handle to the left of AI chat inputs; hover it to pop out your saved prompts and click one to insert it.
 // @description:zh-TW  在 AI 聊天輸入框左側加一個把手，滑過即彈出已存的提示詞清單，點選即填入。
@@ -73,7 +73,8 @@
       send: ['button[data-testid="chat-input-send"]', 'button[aria-label="Send message"]', 'button[aria-label="傳送訊息"]'],
     },
     chatgpt: {
-      input: ['#prompt-textarea', 'div.ProseMirror[contenteditable="true"]', 'textarea[name="prompt-textarea"]'],
+      // 2026-12 ChatGPT 拿掉了 #prompt-textarea；只剩最後的通用選擇器時，會抓到頁面上第一個編輯器（可能在對話內容裡）
+      input: ['[data-composer-input] div.ProseMirror[contenteditable="true"]', '#prompt-textarea', 'form div.ProseMirror[contenteditable="true"]', 'div.ProseMirror[contenteditable="true"]', 'textarea[name="prompt-textarea"]'],
       send: ['[data-testid="send-button"]', '#composer-submit-button'],
     },
     gemini: {
@@ -767,10 +768,20 @@
     return !!(root && target instanceof Node && root.contains(target));
   }
 
-  function pointInZone(x, y) {
+  // 座標之外還要看事件目標：必須是卡片本身／卡片內（把手是卡片的 ::before，目標就是卡片），
+  // 或卡片的祖先（把手左邊放寬的那 4px 空白）。只看座標的話，蓋在把手位置上的連結、選單會被我們攔走，
+  // 症狀是「按下載連結，結果沒下載、反而跳出清單」（v1.4.1 以前）。
+  function targetIsHandle(card, target) {
+    return target instanceof Node && (card.contains(target) || target.contains(card));
+  }
+
+  function pointInZone(e) {
+    const x = e.clientX, y = e.clientY;
     const card = state.card;
-    if (!card || !card.isConnected) return false;
+    if (!card || !card.isConnected || !targetIsHandle(card, e.target)) return false;
     const r = card.getBoundingClientRect();
+    // 卡片沒有版面（隱藏）時矩形是 0,0,0,0，會誤中網站用程式觸發、座標為 (0,0) 的點擊
+    if (!r.width || !r.height) return false;
     const bw = state.borderW;
     return x >= r.left - bw - TRIGGER_OUTER_SLACK_PX && x <= r.left + state.blockW &&
       y >= r.top - bw && y <= r.bottom + bw;
@@ -792,7 +803,7 @@
   function onMouseMove(e) {
     state.mouseX = e.clientX;
     state.mouseY = e.clientY;
-    const now = !ourUiBlocks(e.target) && pointInZone(e.clientX, e.clientY);
+    const now = !ourUiBlocks(e.target) && pointInZone(e);
     if (now === state.inZone) return;
     state.inZone = now;
     if (now) {
@@ -813,7 +824,7 @@
 
   function onPointerDownCapture(e) {
     if (ourUiBlocks(e.target)) return;
-    if (pointInZone(e.clientX, e.clientY)) {
+    if (pointInZone(e)) {
       // 不讓網站收到（例如把焦點移進輸入框）
       e.preventDefault();
       e.stopPropagation();
@@ -823,7 +834,7 @@
   }
 
   function onClickCapture(e) {
-    if (ourUiBlocks(e.target) || !pointInZone(e.clientX, e.clientY)) return;
+    if (ourUiBlocks(e.target) || !pointInZone(e)) return;
     e.preventDefault();
     e.stopPropagation();
     clearOpenTimer();
