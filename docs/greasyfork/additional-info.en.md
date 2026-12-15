@@ -7,6 +7,7 @@ Keep the prompts you use all the time one hover away. Prompt Popout puts a slim 
 - **Fill-in blanks** — put `[blank]` in a prompt and you'll be asked what to put there before it's inserted.
 - **Auto-send** — optionally hit send for you once the text is in.
 - **Tags** — sort prompts with coloured tags and filter the list with a click.
+- **Trash** — restore anything you deleted by mistake.
 - **Import / export** as a JSON file.
 - **Samples to start with** — six sample prompts and three tags on first install.
 - Interface in English or Traditional Chinese, following your browser's language.

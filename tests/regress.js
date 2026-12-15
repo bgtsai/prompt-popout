@@ -221,7 +221,7 @@ async function runSite(engineName, browser, site) {
   // Esc 關閉
   await page.keyboard.press('Escape'); await sleep(100);
   check(`${tag} Esc 關閉`, !(await menuState(page)));
-  // 編輯頁：沒有標籤時提示先建立；「新增標籤…」建完回來，新標籤出現、已輸入內容不遺失
+  // 編輯頁：沒有標籤時提示先建立；「新增標籤」建完回來，新標籤出現、已輸入內容不遺失
   const tagFlow = await page.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const btn = (re) => [...document.querySelectorAll('#pp-root button')].filter((x) => x.offsetParent).reverse().find((x) => re.test(x.innerText.trim()));
@@ -230,7 +230,7 @@ async function runSite(engineName, browser, site) {
     const ed = [...document.querySelectorAll('#pp-root .pp-dialog')].pop();
     const hint = /還沒有標籤/.test(ed.innerText);
     ed.querySelector('input[type=text]').value = 'keep me';
-    btn(/^新增標籤…$/).click(); await wait(80);
+    btn(/^新增標籤$/).click(); await wait(80);
     const tm = [...document.querySelectorAll('#pp-root .pp-dialog')].pop();
     const noHelpInTagPage = !tm.querySelector('.pp-link');
     const inp = [...tm.querySelectorAll('input[type=text]')].pop(); inp.value = 'NewTag';
@@ -424,6 +424,75 @@ async function runSite(engineName, browser, site) {
     });
     check(`${tag} 對話內容裡有別的編輯器時，把手仍在聊天輸入框`, pick.card && !pick.block, pick);
   }
+  await ctx.close();
+
+  // ── 2c. 回收桶（v1.6.0）、統一的 Enter 圖示、浮起來的按鈕
+  ({ ctx, page, errors } = await setup(browser, site, JSON.parse(JSON.stringify(SAMPLE))));
+  await page.mouse.move(c4.left + radius, (c4.top + c4.bottom) / 2); await sleep(450);
+  const icon = await page.evaluate(() => { const e = document.querySelector('#pp-root .pp-enter'); return e && { tag: e.tagName.toLowerCase(), paths: e.querySelectorAll('path').length, w: e.getBoundingClientRect().width }; });
+  check(`${tag} Enter 圖示是 SVG`, icon && icon.tag === 'svg' && icon.paths === 2 && icon.w === 16, icon);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => __menu[0][1]()); await sleep(100);
+  const top = () => page.locator('#pp-root .pp-dialog').last();
+  const rowBtn = (title, name) => top().locator('.pp-mrow', { hasText: title }).getByRole('button', { name, exact: true });
+  const st = () => page.evaluate(() => ({ p: __store['pp.prompts'].map((x) => x.id).join(), t: __store['pp.tags'].map((x) => x.id).join(), tags: Object.fromEntries(__store['pp.prompts'].map((x) => [x.id, x.tagIds.join()])), trash: (__store['pp.trash'] || []).map((e) => e.item.id).join(), dlg: document.querySelectorAll('#pp-root .pp-dialog').length }));
+  const trashBtn = () => top().locator('.pp-btn-trash');
+  const w0 = (await trashBtn().boundingBox()).width;
+  await rowBtn('Fill me', '刪除').click();
+  let s1 = await st();
+  check(`${tag} 刪除提示詞：不跳確認、進回收桶`, s1.p === 'a,c' && s1.trash === 'b' && s1.dlg === 1, s1);
+  check(`${tag} 回收桶按鈕顯示數量、寬度不變`, /1/.test(await trashBtn().innerText()) && (await trashBtn().boundingBox()).width === w0, await trashBtn().innerText());
+  // 連標籤一起刪：work 同時被清單裡的 a 與回收桶裡的 b 用到
+  await top().getByRole('button', { name: '標籤', exact: true }).click();
+  await rowBtn('work', '刪除').click();
+  s1 = await st();
+  check(`${tag} 刪除標籤：不跳確認、提示詞保留但拿掉標籤`, s1.t === 't2' && s1.tags.a === '' && s1.trash === 't1,b' && s1.dlg === 2, s1);
+  await top().getByRole('button', { name: '關閉', exact: true }).click();
+  await trashBtn().click();
+  if (SHOT_DIR) await top().screenshot({ path: path.join(SHOT_DIR, `${engineName}_${site}_trash.png`) });
+  // 先還原提示詞、再還原標籤：順序與標籤都要回來
+  await rowBtn('Fill me', '還原').click();
+  s1 = await st();
+  check(`${tag} 還原提示詞回到原本順序`, s1.p === 'a,b,c' && s1.trash === 't1', s1);
+  await rowBtn('work', '還原').click();
+  s1 = await st();
+  check(`${tag} 還原標籤：原順序、貼回用過它的提示詞`, s1.t === 't1,t2' && s1.tags.a === 't1' && s1.tags.b.split(',').sort().join() === 't1,t2' && s1.tags.c === '' && s1.trash === '', s1);
+  check(`${tag} 回收桶空的時候全部刪除停用`, await top().getByRole('button', { name: '全部刪除' }).isDisabled() && /回收桶是空的/.test(await top().innerText()));
+  await top().getByRole('button', { name: '關閉', exact: true }).click();
+  // 反過來：先還原標籤、再還原提示詞，標籤一樣要在
+  await rowBtn('Fill me', '刪除').click();
+  await top().getByRole('button', { name: '標籤', exact: true }).click();
+  await rowBtn('work', '刪除').click();
+  await top().getByRole('button', { name: '關閉', exact: true }).click();
+  await trashBtn().click();
+  await rowBtn('work', '還原').click(); await rowBtn('Fill me', '還原').click();
+  s1 = await st();
+  check(`${tag} 先還原標籤再還原提示詞，標籤仍在`, s1.p === 'a,b,c' && s1.tags.b.split(',').sort().join() === 't1,t2' && s1.trash === '', s1);
+  await top().getByRole('button', { name: '關閉', exact: true }).click();
+  // 還原標籤時已有同名的：併進去
+  await page.evaluate(() => { __store['pp.trash'] = [{ kind: 'tag', item: { id: 'old', name: 'WORK', bg: '#000000', fg: '#ffffff' }, deletedAt: Date.now(), index: 0, afterId: null, promptIds: ['c'] }]; });
+  await trashBtn().click(); await rowBtn('WORK', '還原').click();
+  s1 = await st();
+  check(`${tag} 還原同名標籤會合併`, s1.t === 't1,t2' && s1.tags.c === 't1' && s1.trash === '', s1);
+  await top().getByRole('button', { name: '關閉', exact: true }).click();
+  // 單筆永久刪除不確認；全部刪除要確認、取消不刪
+  for (const n of ['Plain', 'Fill me', 'Raw brackets']) await rowBtn(n, '刪除').click();
+  await trashBtn().click();
+  await rowBtn('Plain', '刪除').click();
+  s1 = await st();
+  check(`${tag} 回收桶單筆刪除：不確認、最近刪的在前`, s1.trash === 'c,b' && s1.dlg === 2, s1);
+  await top().getByRole('button', { name: '全部刪除' }).click();
+  const order = await top().locator('.pp-dialog-foot button').allInnerTexts();
+  check(`${tag} 全部刪除有確認框、取消在最右`, order.join() === '全部刪除,取消', order);
+  await top().getByRole('button', { name: '取消' }).click();
+  check(`${tag} 取消就不刪`, (await st()).trash === 'c,b');
+  await top().getByRole('button', { name: '全部刪除' }).click();
+  await top().getByRole('button', { name: '全部刪除' }).click(); await sleep(50);
+  s1 = await st();
+  check(`${tag} 全部刪除清空回收桶`, s1.trash === '' && s1.dlg === 2, s1);
+  const raised = await page.evaluate(() => { const b = [...document.querySelectorAll('#pp-root .pp-btn')].filter((x) => x.offsetParent); return { all: b.every((x) => getComputedStyle(x).boxShadow !== 'none'), inline: b.filter((x) => x.style.background || x.style.backgroundColor).length }; });
+  check(`${tag} 按鈕都是浮起來的樣式、沒有 inline 底色`, raised.all && raised.inline === 0, raised);
+  check(`${tag} 無頁面錯誤（回收桶）`, errors.length === 0, errors.slice(0, 3));
   await ctx.close();
 
   // ── 3. 英文介面

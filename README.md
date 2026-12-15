@@ -13,6 +13,7 @@ Keep the prompts you use all the time one hover away. Prompt Popout puts a slim 
 - **Fill-in blanks** — put `[blank]` in a prompt and you'll be asked what to put there before it's inserted, so you never have to hunt through the text to change a word. Turned on by default for new prompts.
 - **Auto-send** — optionally hit send for you once the text is in.
 - **Tags** — sort prompts with coloured tags and click a tag at the top of the list to show just those. Pick several and you'll only see prompts that have all of them.
+- **Trash** — deleted prompts and tags go to the trash first. Restore one and it goes back to its old place, tags included.
 - **Import / export** — back up your prompts, or move them to another computer, as a JSON file.
 - **Samples to start with** — a fresh install comes with six sample prompts and three tags (Translate, Writing, Code), so you can try fill-in blanks, auto-send and tag filtering right away. Edit or delete them as you like; they won't come back.
 - **Built-in help** — *Details* links in the editor show, with examples, how fill-in blanks and auto-send work.
@@ -28,8 +29,8 @@ Tampermonkey will keep it up to date from then on.
 ## Usage
 
 - Move your pointer onto the handle to the left of the chat box, then click a prompt to insert it.
-- **Manage…** at the bottom of the list (or *Manage prompts* in the Tampermonkey menu) is where you add, edit, delete and reorder prompts, manage tags, and import or export.
-- Need a new tag while editing a prompt? Click **New tag…**, create it, and it's ready to tick when you come back. Nothing you've typed is lost.
+- **Manage** at the bottom of the list (or *Manage prompts* in the Tampermonkey menu) is where you add, edit, delete and reorder prompts, manage tags, and import or export.
+- Need a new tag while editing a prompt? Click **New tag**, create it, and it's ready to tick when you come back. Nothing you've typed is lost.
 
 ![Prompt editor](docs/img/editor.en.png)
 
@@ -74,7 +75,7 @@ If your old tool exported a JSON file where each prompt has `title`, `text`, `us
 
 1. Download [convert.html](tools/convert.html) and open it in your browser. Everything happens on your computer; nothing is uploaded.
 2. Choose your export file and click **Convert & download**.
-3. In Prompt Popout, go to **Manage…** → **Import** and pick the file you just downloaded. Imported prompts are added after the ones you already have, and tags with the same name are reused.
+3. In Prompt Popout, go to **Manage** → **Import** and pick the file you just downloaded. Imported prompts are added after the ones you already have, and tags with the same name are reused.
 
 ## Notes
 

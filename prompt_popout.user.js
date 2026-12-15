@@ -2,7 +2,7 @@
 // @name               Prompt Popout
 // @name:zh-TW         Prompt Popout 提示詞快選
 // @namespace          https://github.com/bgtsai
-// @version            1.5.2
+// @version            1.6.0
 // @author             bgtsai
 // @description        Adds a handle to the left of AI chat inputs; hover it to pop out your saved prompts and click one to insert it.
 // @description:zh-TW  在 AI 聊天輸入框左側加一個把手，滑過即彈出已存的提示詞清單，點選即填入。
@@ -30,9 +30,10 @@
   const LOG_PREFIX = '[PromptPopout]';
   const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?';
 
-  // 只用這兩個儲存鍵（規格第 10 節），不得新增其他鍵
+  // 只用這些儲存鍵（規格第 10 節）
   const STORE_PROMPTS = 'pp.prompts';
   const STORE_TAGS = 'pp.tags';
+  const STORE_TRASH = 'pp.trash';
 
   const EXPORT_FORMAT = 'prompt-popout';
   const EXPORT_VERSION = 1;
@@ -68,7 +69,8 @@
   const SEND_POLL_TIMEOUT_MS = 4000;         // 等送出鈕的上限（ms）
   const TOOLTIP_MAX_CHARS = 300;
 
-  const CLAUDE_ENTER_GLYPH = '';       // Claude 圖示字型中的 Enter；首頁送出鈕的 U+E013 是另一個，不可混用
+  // Lucide「corner-down-left」（ISC 授權）。四個網站共用；v1.5.x 以前 Claude 用它自家的圖示字型
+  const ENTER_ICON_PATHS = ['M20 4v7a4 4 0 0 1-4 4H4', 'm9 10-5 5 5 5'];
 
   // 依賴網站 DOM 的選擇器集中於此；每項都是依序嘗試的陣列
   const SITE_SELECTORS = {
@@ -99,7 +101,7 @@
     'zh-TW': {
       loaded: (v) => `v${v} 已載入`,
       manage: '管理提示詞',
-      manageBtn: '管理…',
+      manageBtn: '管理',
       noPrompts: '還沒有提示詞',
       noMatch: '沒有同時符合這些標籤的提示詞',
       fillBadge: '填空',
@@ -112,14 +114,20 @@
       close: '關閉',
       importBtn: '匯入',
       exportBtn: '匯出',
-      tagsBtn: '標籤…',
+      tagsBtn: '標籤',
       addBtn: '新增',
       up: '上移',
       down: '下移',
       edit: '編輯',
       del: '刪除',
       save: '儲存',
-      confirmDeletePrompt: (t) => `確定刪除「${t}」？`,
+      trash: '回收桶',
+      trashEmpty: '回收桶是空的。刪除的提示詞和標籤會放在這裡，可以還原。',
+      restore: '還原',
+      deleteAll: '全部刪除',
+      confirmDeleteAll: (n) => `永久刪除回收桶裡的 ${n} 筆？刪除後無法還原。`,
+      trashTag: '標籤',
+      today: '今天',
       newPrompt: '新增提示詞',
       editPrompt: '編輯提示詞',
       fieldTitle: '標題',
@@ -128,8 +136,8 @@
       fillNote: '預設開啟。如果提示詞本身就有不是空格的中括號（像 Markdown 連結 [文字](網址)），請取消勾選。',
       helpLink: '詳細說明',
       tagsIntro: '用標籤幫提示詞分類，之後在清單上方點標籤，就只顯示那一類。',
-      needTagFirst: '還沒有標籤，先按「新增標籤…」建一個。',
-      newTagBtn: '新增標籤…',
+      needTagFirst: '還沒有標籤，先按「新增標籤」建一個。',
+      newTagBtn: '新增標籤',
       help: {
         fill: {
           title: '填空',
@@ -154,7 +162,6 @@
       bgColor: '底色',
       fgColor: '字色',
       newTagPlaceholder: '新標籤名稱',
-      confirmDeleteTag: (n) => `確定刪除標籤「${n}」？用到它的提示詞不會被刪，只是少了這個標籤。`,
       noTags: '還沒有標籤',
       emptyList: '還沒有提示詞，按「新增」建第一個。',
       imported: (n) => `已匯入 ${n} 筆提示詞`,
@@ -167,7 +174,7 @@
     en: {
       loaded: (v) => `v${v} loaded`,
       manage: 'Manage prompts',
-      manageBtn: 'Manage…',
+      manageBtn: 'Manage',
       noPrompts: 'No prompts yet',
       noMatch: 'No prompts have all of these tags',
       fillBadge: 'Fill',
@@ -180,14 +187,20 @@
       close: 'Close',
       importBtn: 'Import',
       exportBtn: 'Export',
-      tagsBtn: 'Tags…',
+      tagsBtn: 'Tags',
       addBtn: 'Add',
       up: 'Up',
       down: 'Down',
       edit: 'Edit',
       del: 'Delete',
       save: 'Save',
-      confirmDeletePrompt: (t) => `Delete "${t}"?`,
+      trash: 'Trash',
+      trashEmpty: 'The trash is empty. Deleted prompts and tags go here, and you can restore them.',
+      restore: 'Restore',
+      deleteAll: 'Delete all',
+      confirmDeleteAll: (n) => `Permanently delete ${n} item(s) from the trash? This can't be undone.`,
+      trashTag: 'Tag',
+      today: 'Today',
       newPrompt: 'New prompt',
       editPrompt: 'Edit prompt',
       fieldTitle: 'Title',
@@ -196,8 +209,8 @@
       fillNote: "On by default. Untick it if the prompt has square brackets that aren't blanks, such as a Markdown link [text](url).",
       helpLink: 'Details',
       tagsIntro: 'Use tags to sort your prompts. Click a tag at the top of the list to show just those.',
-      needTagFirst: 'No tags yet. Click "New tag…" to create one.',
-      newTagBtn: 'New tag…',
+      needTagFirst: 'No tags yet. Click "New tag" to create one.',
+      newTagBtn: 'New tag',
       help: {
         fill: {
           title: 'Fill-in blanks',
@@ -222,7 +235,6 @@
       bgColor: 'Background',
       fgColor: 'Text',
       newTagPlaceholder: 'New tag name',
-      confirmDeleteTag: (n) => `Delete the tag "${n}"? Prompts that use it are kept; they just lose this tag.`,
       noTags: 'No tags yet',
       emptyList: 'No prompts yet. Click "Add" to create your first one.',
       imported: (n) => `Imported ${n} prompt(s)`,
@@ -343,6 +355,80 @@
   const getTags = () => loadArray(STORE_TAGS);
   const setPrompts = (a) => GM_setValue(STORE_PROMPTS, a);
   const setTags = (a) => GM_setValue(STORE_TAGS, a);
+  const getTrash = () => loadArray(STORE_TRASH);
+  const setTrash = (a) => GM_setValue(STORE_TRASH, a);
+
+  // ───────────────────────── 回收桶 ─────────────────────────
+  // 每筆：{ kind: 'prompt'|'tag', item, deletedAt(ms), index, afterId, promptIds(只有標籤) }，最近刪的在最前面。
+  // afterId＝刪除當下的前一筆，還原時優先接在它後面；那一筆也不在了才用 index。
+
+  function putInTrash(kind, list, id, extra) {
+    const index = list.findIndex((x) => x.id === id);
+    if (index < 0) return false;
+    const entry = Object.assign({ kind, item: list[index], deletedAt: Date.now(), index, afterId: index > 0 ? list[index - 1].id : null }, extra);
+    setTrash([entry, ...getTrash()]);
+    return true;
+  }
+
+  // 先寫進回收桶、再從清單移除：中途出錯最多是兩邊都有，不會兩邊都沒有
+  function trashPrompt(id) {
+    const list = getPrompts();
+    if (putInTrash('prompt', list, id)) setPrompts(list.filter((x) => x.id !== id));
+  }
+
+  function trashTag(id) {
+    const tags = getTags();
+    const hasTag = (p) => (p.tagIds || []).includes(id);
+    const strip = (p) => (hasTag(p) ? Object.assign({}, p, { tagIds: p.tagIds.filter((x) => x !== id), updatedAt: Date.now() }) : p);
+    const prompts = getPrompts();
+    const trashed = getTrash();
+    const promptIds = [...prompts, ...trashed.filter((e) => e.kind === 'prompt').map((e) => e.item)].filter(hasTag).map((p) => p.id);
+    // 回收桶裡的提示詞也要拿掉這個標籤，還原標籤時再一起貼回
+    setTrash(trashed.map((e) => (e.kind === 'prompt' ? Object.assign({}, e, { item: strip(e.item) }) : e)));
+    if (!putInTrash('tag', tags, id, { promptIds })) return;
+    setTags(tags.filter((x) => x.id !== id));
+    setPrompts(prompts.map(strip));
+    selectedTagIds.delete(id);
+  }
+
+  const sameEntry = (a, b) => a.kind === b.kind && a.item.id === b.item.id && a.deletedAt === b.deletedAt;
+
+  function insertBack(list, entry, item) {
+    const after = entry.afterId ? list.findIndex((x) => x.id === entry.afterId) : -1;
+    const at = after >= 0 ? after + 1 : Math.min(entry.index || 0, list.length);
+    return [...list.slice(0, at), item, ...list.slice(at)];
+  }
+
+  // 先放回清單、再從回收桶移除，理由同上
+  function restoreEntry(entry) {
+    const item = Object.assign({}, entry.item, { updatedAt: Date.now() });
+    if (entry.kind === 'prompt') {
+      const list = getPrompts();
+      if (list.some((x) => x.id === item.id)) item.id = newId();
+      setPrompts(insertBack(list, entry, item));
+      setTrash(getTrash().filter((e) => !sameEntry(e, entry)));
+      return;
+    }
+    const tags = getTags();
+    const twin = tags.find((t) => String(t.name).toLowerCase() === String(item.name).toLowerCase());
+    if (!twin) setTags(insertBack(tags, entry, item)); // 已有同名標籤就併進去，不會出現兩個
+    const tagId = twin ? twin.id : item.id;
+    const owners = new Set(entry.promptIds || []);
+    const attach = (p) => (owners.has(p.id) && !(p.tagIds || []).includes(tagId)
+      ? Object.assign({}, p, { tagIds: [...(p.tagIds || []), tagId], updatedAt: Date.now() }) : p);
+    setPrompts(getPrompts().map(attach));
+    setTrash(getTrash().filter((e) => !sameEntry(e, entry)).map((e) => (e.kind === 'prompt' ? Object.assign({}, e, { item: attach(e.item) }) : e)));
+  }
+
+  function formatDeletedAt(ms) {
+    const d = new Date(ms);
+    const now = new Date();
+    const two = (n) => String(n).padStart(2, '0');
+    const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
+    if (d.toDateString() === now.toDateString()) return `${T.today} ${time}`;
+    const md = `${d.getMonth() + 1}/${d.getDate()}`;
+    return d.getFullYear() === now.getFullYear() ? `${md} ${time}` : `${d.getFullYear()}/${md}`;
+  }
 
   // ───────────────────────── 顏色換算 ─────────────────────────
 
@@ -476,14 +562,16 @@
 
 #pp-root {
   --pp-bg: #ffffff; --pp-fg: #1f1f1f; --pp-muted: #6b6b6b; --pp-border: rgba(0,0,0,0.12);
-  --pp-hover: #f0f0f0; --pp-input-bg: #ffffff; --pp-btn-bg: #f3f3f3; --pp-danger: #d0302f;
+  --pp-hover: #f0f0f0; --pp-input-bg: #ffffff; --pp-btn-bg: #ffffff; --pp-danger: #d0302f;
+  --pp-btn-shadow: 0 0 0 1px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.14), 0 3px 6px rgba(0,0,0,0.1);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--pp-fg);
 }
 @media (prefers-color-scheme: dark) {
   #pp-root {
     --pp-bg: #2b2b2b; --pp-fg: #ececec; --pp-muted: #a0a0a0; --pp-border: rgba(255,255,255,0.14);
-    --pp-hover: #3a3a3a; --pp-input-bg: #1f1f1f; --pp-btn-bg: #3a3a3a; --pp-danger: #ff6b6b;
+    --pp-hover: #3a3a3a; --pp-input-bg: #1f1f1f; --pp-btn-bg: #454545; --pp-danger: #ff6b6b;
+    --pp-btn-shadow: 0 0 0 1px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.16), 0 2px 5px rgba(0,0,0,0.5);
   }
 }
 #pp-root * { box-sizing: border-box; }
@@ -505,19 +593,25 @@
 #pp-root .pp-row:hover { background: var(--pp-hover); }
 #pp-root .pp-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pp-root .pp-badge { font-size: 16px; line-height: 1.25; color: var(--pp-muted); border: 1px solid var(--pp-border); border-radius: 6px; padding: 1px 6px; flex: none; }
-#pp-root .pp-enter { width: 16px; height: 16px; flex: none; color: #8a8a8a; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; line-height: 1; }
+#pp-root .pp-enter { width: 16px; height: 16px; flex: none; color: #8a8a8a; display: inline-flex; align-items: center; justify-content: center; }
 #pp-root .pp-empty { padding: 10px 8px; color: var(--pp-muted); }
 #pp-root .pp-popup-foot { display: flex; justify-content: flex-end; padding: 6px 4px 2px; border-top: 1px solid var(--pp-border); margin-top: 4px; }
 /* 所有按鈕同一套尺寸（30 第⑲條）：高 36、字 16（03 第⑪條下限）、圓角 10（約邊長 28%，不生硬）。
-   主要／一般／危險只靠顏色區分，不靠大小。 */
+   主要／一般／危險只靠顏色區分，不靠大小。外觀是浮起來的：邊線與陰影都由 --pp-btn-shadow 畫（v1.6.0）。 */
 #pp-root .pp-btn {
   display: inline-flex; align-items: center; justify-content: center; height: 36px; box-sizing: border-box;
   font: inherit; font-size: 16px; line-height: 1; padding: 0 14px; border-radius: 10px; cursor: pointer; white-space: nowrap;
-  border: 1px solid var(--pp-border); background: var(--pp-btn-bg); color: var(--pp-fg);
+  border: 1px solid transparent; background: var(--pp-btn-bg); background-clip: border-box; box-shadow: var(--pp-btn-shadow); color: var(--pp-fg);
 }
 #pp-root .pp-btn:disabled { opacity: 0.4; cursor: default; }
 #pp-root .pp-btn-primary { background: ${ACCENT_COLOR}; border-color: ${ACCENT_COLOR}; color: #fff; }
 #pp-root .pp-btn-danger { color: var(--pp-danger); }
+/* 數字會變，寬度先固定，免得整排按鈕跟著移動 */
+#pp-root .pp-btn-trash { min-width: 104px; gap: 6px; }
+#pp-root .pp-count { color: var(--pp-muted); }
+#pp-root .pp-count:empty { display: none; }
+#pp-root .pp-when { min-width: 96px; text-align: right; white-space: nowrap; color: var(--pp-muted); }
+#pp-root .pp-trash-tag { display: flex; align-items: center; gap: 12px; }
 #pp-root .pp-overlay {
   position: fixed; inset: 0; z-index: 2147483100; background: rgba(0,0,0,0.45);
   display: flex; align-items: center; justify-content: center; padding: 16px;
@@ -882,27 +976,23 @@
   // ───────────────────────── 彈出清單 ─────────────────────────
 
   function makeEnterIcon() {
-    if (SITE === 'claude') {
-      // Claude 的圖示字型會套用到任何 data-cds="Icon" 的 span
-      const s = h('span', { class: 'pp-enter', 'data-cds': 'Icon', 'aria-hidden': 'true' });
-      s.textContent = CLAUDE_ENTER_GLYPH;
-      return s;
-    }
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('width', '16');
     svg.setAttribute('height', '16');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('class', 'pp-enter');
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', 'M13 3v5a2 2 0 0 1-2 2H4M6.5 7.5 4 10l2.5 2.5');
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', 'currentColor');
-    p.setAttribute('stroke-width', '1.6');
-    p.setAttribute('stroke-linecap', 'round');
-    p.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(p);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    for (const d of ENTER_ICON_PATHS) {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    }
     return svg;
   }
 
@@ -1256,11 +1346,11 @@
     });
   }
 
-  function showConfirm(msg) {
+  function showConfirm(title, msg, yesText) {
     return new Promise((resolve) => {
       const no = () => { d.close(); resolve(false); };
       const yes = () => { d.close(); resolve(true); };
-      const d = openDialog({ title: T.title, body: h('div', { class: 'pp-msg', text: msg }), onCancel: no, buttons: [{ text: T.cancel, onClick: no }, { text: T.ok, danger: true, onClick: yes }] });
+      const d = openDialog({ title, body: h('div', { class: 'pp-msg', text: msg }), onCancel: no, buttons: [{ text: yesText, danger: true, onClick: yes }, { text: T.cancel, onClick: no }] });
     });
   }
 
@@ -1297,8 +1387,10 @@
   function showManager() {
     if (managerRefresh) { managerRefresh(); return; }
     const list = h('div');
+    const trashCount = h('span', { class: 'pp-count' });
     const refresh = () => {
       list.textContent = '';
+      trashCount.textContent = String(getTrash().length || '');
       const prompts = getPrompts();
       const tagMap = new Map(getTags().map((t) => [t.id, t]));
       if (!prompts.length) list.appendChild(h('div', { class: 'pp-help', text: T.emptyList }));
@@ -1319,11 +1411,7 @@
           h('button', { type: 'button', class: 'pp-btn', text: T.edit, onclick: () => showEditor(p.id) }),
           h('button', {
             type: 'button', class: 'pp-btn pp-btn-danger', text: T.del,
-            onclick: async () => {
-              if (!(await showConfirm(T.confirmDeletePrompt(p.title || T.untitled)))) return;
-              setPrompts(getPrompts().filter((x) => x.id !== p.id));
-              refresh();
-            },
+            onclick: () => { trashPrompt(p.id); refresh(); },
           })));
       });
     };
@@ -1332,6 +1420,7 @@
       h('button', { type: 'button', class: 'pp-btn', text: T.importBtn, onclick: doImport }),
       h('button', { type: 'button', class: 'pp-btn', text: T.exportBtn, onclick: doExport }),
       h('button', { type: 'button', class: 'pp-btn', text: T.tagsBtn, onclick: () => showTagManager() }),
+      h('button', { type: 'button', class: 'pp-btn pp-btn-trash', onclick: () => showTrash() }, T.trash, trashCount),
       h('span', { class: 'pp-spacer' }),
       h('button', { type: 'button', class: 'pp-btn pp-btn-primary', text: T.addBtn, onclick: () => showEditor(null) }),
       h('button', { type: 'button', class: 'pp-btn', text: T.close, onclick: () => close() }));
@@ -1351,7 +1440,7 @@
     fillCb.checked = existing ? !!existing.fill : true;
     const sendCb = h('input', { type: 'checkbox' });
     sendCb.checked = !!(existing && existing.autoSend);
-    // 標籤勾選區做成可重繪：在編輯頁按「新增標籤…」建完回來，新標籤要直接出現，已勾的狀態要保留
+    // 標籤勾選區做成可重繪：在編輯頁按「新增標籤」建完回來，新標籤要直接出現，已勾的狀態要保留
     const checkedTagIds = new Set(existing ? (existing.tagIds || []) : []);
     let tagCbs = [];
     const tagArea = h('div');
@@ -1389,6 +1478,7 @@
         fill: fillCb.checked,
         autoSend: sendCb.checked,
         tagIds: tagCbs.filter((x) => x.cb.checked).map((x) => x.t.id),  // 只存仍存在的標籤
+        updatedAt: Date.now(),
       };
       const arr = getPrompts();
       const idx = arr.findIndex((p) => p.id === rec.id);
@@ -1406,12 +1496,47 @@
     titleIn.focus();
   }
 
+  function showTrash() {
+    const list = h('div');
+    const purgeAllBtn = h('button', {
+      type: 'button', class: 'pp-btn pp-btn-danger', text: T.deleteAll,
+      onclick: async () => {
+        if (!(await showConfirm(T.deleteAll, T.confirmDeleteAll(getTrash().length), T.deleteAll))) return;
+        setTrash([]);
+        refresh();
+      },
+    });
+    function refresh() {
+      list.textContent = '';
+      const trash = getTrash();
+      const tagMap = new Map(getTags().map((t) => [t.id, t]));
+      purgeAllBtn.disabled = !trash.length;
+      if (!trash.length) list.appendChild(h('div', { class: 'pp-help', style: 'margin:4px 0', text: T.trashEmpty }));
+      for (const e of trash) {
+        const isTag = e.kind === 'tag';
+        list.appendChild(h('div', { class: 'pp-mrow' },
+          isTag ? h('span', { class: 'pp-mrow-title pp-trash-tag' }, T.trashTag, tagPill(e.item))
+            : h('span', { class: 'pp-mrow-title', text: e.item.title || T.untitled, title: String(e.item.text || '').slice(0, TOOLTIP_MAX_CHARS) }),
+          isTag ? null : h('span', { class: 'pp-mrow-tags' }, (e.item.tagIds || []).map((id) => tagMap.get(id)).filter(Boolean).map((t) => tagPill(t))),
+          h('span', { class: 'pp-when', text: formatDeletedAt(e.deletedAt) }),
+          h('button', { type: 'button', class: 'pp-btn', text: T.restore, onclick: () => { restoreEntry(e); refresh(); } }),
+          h('button', { type: 'button', class: 'pp-btn pp-btn-danger', text: T.del, onclick: () => { setTrash(getTrash().filter((x) => !sameEntry(x, e))); refresh(); } })));
+      }
+      if (managerRefresh) managerRefresh();
+    }
+    const close = () => dlg.close();
+    const footer = h('div', { style: 'display:contents' }, purgeAllBtn, h('span', { class: 'pp-spacer' }),
+      h('button', { type: 'button', class: 'pp-btn', text: T.close, onclick: close }));
+    const dlg = openDialog({ title: T.trash, body: list, footer, onCancel: close });
+    refresh();
+  }
+
   // onClosed：從編輯頁開啟時，關閉後讓編輯頁重繪標籤勾選區
   function showTagManager(onClosed) {
     const list = h('div');
     const nameIn = h('input', { type: 'text', placeholder: T.newTagPlaceholder, style: 'flex:1' });
     const updateTag = (id, patch) => {
-      setTags(getTags().map((t) => (t.id === id ? Object.assign({}, t, patch) : t)));
+      setTags(getTags().map((t) => (t.id === id ? Object.assign({}, t, patch, { updatedAt: Date.now() }) : t)));
     };
     const refresh = () => {
       list.textContent = '';
@@ -1433,11 +1558,8 @@
           h('span', { class: 'pp-hint', text: T.fgColor }), fgIn,
           h('button', {
             type: 'button', class: 'pp-btn pp-btn-danger', text: T.del,
-            onclick: async () => {
-              if (!(await showConfirm(T.confirmDeleteTag(t.name)))) return;
-              setTags(getTags().filter((x) => x.id !== t.id));
-              setPrompts(getPrompts().map((p) => Object.assign({}, p, { tagIds: (p.tagIds || []).filter((x) => x !== t.id) })));
-              selectedTagIds.delete(t.id);
+            onclick: () => {
+              trashTag(t.id);
               refresh();
               if (managerRefresh) managerRefresh();
             },
@@ -1449,7 +1571,7 @@
       if (!name) return;
       const tags = getTags();
       if (tags.some((t) => String(t.name).toLowerCase() === name.toLowerCase())) { nameIn.select(); return; }
-      tags.push({ id: newId(), name, bg: DEFAULT_TAG_BG, fg: DEFAULT_TAG_FG });
+      tags.push({ id: newId(), name, bg: DEFAULT_TAG_BG, fg: DEFAULT_TAG_FG, updatedAt: Date.now() });
       setTags(tags);
       nameIn.value = '';
       refresh();
@@ -1491,7 +1613,7 @@
       const name = ft.name.trim();
       let t = tags.find((x) => String(x.name).toLowerCase() === name.toLowerCase());
       if (!t) {
-        t = { id: newId(), name, bg: isHexColor(ft.bg) ? ft.bg.toLowerCase() : DEFAULT_TAG_BG, fg: isHexColor(ft.fg) ? ft.fg.toLowerCase() : DEFAULT_TAG_FG };
+        t = { id: newId(), name, bg: isHexColor(ft.bg) ? ft.bg.toLowerCase() : DEFAULT_TAG_BG, fg: isHexColor(ft.fg) ? ft.fg.toLowerCase() : DEFAULT_TAG_FG, updatedAt: Date.now() };
         tags.push(t);
       }
       if (ft.id != null) idMap.set(String(ft.id), t.id);
@@ -1508,6 +1630,7 @@
         fill: !!fp.fill,
         autoSend: !!fp.autoSend,
         tagIds,
+        updatedAt: Date.now(),
       });
       n++;
     }
