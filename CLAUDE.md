@@ -29,7 +29,7 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 
 ## 下一步：v1.7.0 同步（設計已定案、已授權開工）
 
-**進度（分支 `feat/sync`）**：第 ① 批同步核心完成（合併、讀寫、`connectSync`／`stopSync`／`syncNow`，測試 `tests/sync.js`）。剩第 ② 批介面、第 ③ 批全套回歸與說明文件。
+**進度（分支 `feat/sync`）**：第 ① 批同步核心完成（合併、讀寫、`connectSync`／`stopSync`／`syncNow`，測試 `tests/sync.js`）。第 ② 批介面完成（`showSync`，截圖：`node tests/sync.js --shots`）。剩第 ③ 批全套回歸與說明文件。
 
 產生權杖網址（官方文件已查）：`https://github.com/settings/personal-access-tokens/new?name=…&description=…&target_name=帳號&expires_in=none&contents=write`；要選哪個 repo 沒有參數，介面要寫明請使用者自己選。
 
@@ -64,6 +64,7 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 
 ## 待使用者決定
 
+- 關掉疊在上面的視窗後，下面那個視窗沒有拿回焦點，要先點一下 Esc 才有效（v1.6.0 以前就這樣，同步視窗也一樣）。要不要修還沒問到答案。
 - 編輯頁與填空視窗的按鈕目前是「取消」在左、主要按鈕在右，跟使用者定的「主要在左、取消在最右」相反；已告知，還沒回覆。動之前先問。
 
 ## 尚未實機確認

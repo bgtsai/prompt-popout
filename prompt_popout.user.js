@@ -133,6 +133,49 @@
       confirmDeleteAll: (n) => `永久刪除回收桶裡的 ${n} 筆？刪除後無法還原。`,
       trashTag: '標籤',
       today: '今天',
+      syncBtn: '同步',
+      syncIntro: '把提示詞存到你自己的 GitHub 私人 repo，每個瀏覽器設定一次，之後自動保持一致。',
+      syncStepRepo: '建立私人 repo',
+      syncStepToken: '產生權杖',
+      syncStepTokenNote: '：權限和不過期都已填好，只要在「Repository access」選「Only select repositories」，再選這個 repo',
+      syncStepFill: '把兩項填在下面',
+      syncHistoryNote: 'GitHub 會保留修改紀錄，永久刪除的提示詞在紀錄裡仍然看得到。',
+      repoLabel: 'repo 名稱',
+      repoPlaceholder: '帳號/repo 名稱',
+      tokenLabel: '權杖',
+      tokenHint: '只存在這個瀏覽器，不會匯出或上傳',
+      newTokenLabel: '新的權杖',
+      newTokenHint: '修改都先存在這個瀏覽器，恢復後會自動補傳',
+      needRepo: '請填 repo，格式是「帳號/repo 名稱」',
+      needToken: '請貼上權杖',
+      syncStart: '開始同步',
+      syncStop: '停止同步',
+      syncNowBtn: '立即同步',
+      reconnect: '重新連線',
+      connecting: '連線中',
+      syncing: '同步中',
+      synced: '已同步',
+      syncFailed: '同步失敗',
+      statusLabel: '狀態',
+      lastOkLabel: '上次成功',
+      neverSynced: '還沒有',
+      justNow: '剛剛',
+      minutesAgo: (n) => `${n} 分鐘前`,
+      syncErrors: {
+        auth: '權杖無效或已失效，請重新產生',
+        forbidden: '權杖沒有寫入這個 repo 的權限，Contents 要選 Read and write',
+        noRepo: '找不到 repo，或權杖沒有開放這個 repo',
+        publicRepo: '這個 repo 是公開的，任何人都看得到提示詞，請改成私人',
+        network: '連不上 GitHub，稍後會自動再試',
+        timeout: 'GitHub 沒有回應，稍後會自動再試',
+        server: 'GitHub 暫時故障，稍後會自動再試',
+        rate: '超過 GitHub 的使用次數，稍後會自動再試',
+        conflict: '其他瀏覽器正在寫入，稍後會自動再試',
+        badFile: 'repo 裡的 prompt-popout.json 讀不懂，為了不蓋掉資料已停止上傳',
+        newerFile: '資料是較新版的腳本寫的，請先更新這個瀏覽器的腳本',
+        http: 'GitHub 回應異常，詳細原因在瀏覽器的 Console',
+        unknown: '發生未預期的錯誤，詳細原因在瀏覽器的 Console',
+      },
       newPrompt: '新增提示詞',
       editPrompt: '編輯提示詞',
       fieldTitle: '標題',
@@ -206,6 +249,49 @@
       confirmDeleteAll: (n) => `Permanently delete ${n} item(s) from the trash? This can't be undone.`,
       trashTag: 'Tag',
       today: 'Today',
+      syncBtn: 'Sync',
+      syncIntro: 'Keep your prompts in your own private GitHub repo. Set it up once per browser and they stay the same everywhere.',
+      syncStepRepo: 'Create a private repo',
+      syncStepToken: 'Generate a token',
+      syncStepTokenNote: ': the permission and "no expiration" are already filled in. Under "Repository access", pick "Only select repositories" and choose that repo',
+      syncStepFill: 'Fill in both below',
+      syncHistoryNote: 'GitHub keeps a change history, so permanently deleted prompts can still be seen there.',
+      repoLabel: 'Repo',
+      repoPlaceholder: 'account/repo-name',
+      tokenLabel: 'Token',
+      tokenHint: 'Stays in this browser; never exported or uploaded',
+      newTokenLabel: 'New token',
+      newTokenHint: 'Changes are kept in this browser and uploaded once it works again',
+      needRepo: 'Enter the repo as account/repo-name',
+      needToken: 'Paste the token',
+      syncStart: 'Start',
+      syncStop: 'Stop syncing',
+      syncNowBtn: 'Sync now',
+      reconnect: 'Reconnect',
+      connecting: 'Connecting',
+      syncing: 'Syncing',
+      synced: 'Synced',
+      syncFailed: 'Sync failed',
+      statusLabel: 'Status',
+      lastOkLabel: 'Last synced',
+      neverSynced: 'Never',
+      justNow: 'just now',
+      minutesAgo: (n) => `${n} min ago`,
+      syncErrors: {
+        auth: 'The token is invalid or no longer works. Generate a new one.',
+        forbidden: "The token can't write to this repo. Set Contents to Read and write.",
+        noRepo: "Can't find the repo, or the token doesn't include it.",
+        publicRepo: 'This repo is public, so anyone could read your prompts. Make it private.',
+        network: "Can't reach GitHub. It will retry by itself.",
+        timeout: "GitHub didn't answer. It will retry by itself.",
+        server: 'GitHub is having trouble. It will retry by itself.',
+        rate: 'GitHub usage limit reached. It will retry by itself.',
+        conflict: 'Another browser is writing. It will retry by itself.',
+        badFile: "Can't read prompt-popout.json in the repo. Uploads are paused so nothing gets overwritten.",
+        newerFile: 'The data was written by a newer version. Update the script in this browser.',
+        http: 'Unexpected reply from GitHub. See the browser console for details.',
+        unknown: 'Something unexpected went wrong. See the browser console for details.',
+      },
       newPrompt: 'New prompt',
       editPrompt: 'Edit prompt',
       fieldTitle: 'Title',
@@ -952,7 +1038,7 @@
 
 #pp-root {
   --pp-bg: #ffffff; --pp-fg: #1f1f1f; --pp-muted: #6b6b6b; --pp-border: rgba(0,0,0,0.12);
-  --pp-hover: #f0f0f0; --pp-input-bg: #ffffff; --pp-btn-bg: #ffffff; --pp-danger: #d0302f;
+  --pp-hover: #f0f0f0; --pp-input-bg: #ffffff; --pp-btn-bg: #ffffff; --pp-danger: #d0302f; --pp-ok: #1a7f4b;
   --pp-btn-shadow: 0 0 0 1px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.14), 0 3px 6px rgba(0,0,0,0.1);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--pp-fg);
@@ -960,7 +1046,7 @@
 @media (prefers-color-scheme: dark) {
   #pp-root {
     --pp-bg: #2b2b2b; --pp-fg: #ececec; --pp-muted: #a0a0a0; --pp-border: rgba(255,255,255,0.14);
-    --pp-hover: #3a3a3a; --pp-input-bg: #1f1f1f; --pp-btn-bg: #454545; --pp-danger: #ff6b6b;
+    --pp-hover: #3a3a3a; --pp-input-bg: #1f1f1f; --pp-btn-bg: #454545; --pp-danger: #ff6b6b; --pp-ok: #5fd39a;
     --pp-btn-shadow: 0 0 0 1px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.16), 0 2px 5px rgba(0,0,0,0.5);
   }
 }
@@ -1048,6 +1134,23 @@
 #pp-root .pp-mrow-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 #pp-root input[type="color"] { width: 40px; height: 36px; padding: 0; border: 1px solid var(--pp-border); border-radius: 4px; background: none; cursor: pointer; }
 #pp-root .pp-msg { white-space: pre-wrap; }
+/* 同步視窗與紅點（v1.7.0） */
+#pp-root .pp-btn { position: relative; }
+#pp-root .pp-btn-wide { min-width: 112px; }
+#pp-root .pp-dot { position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--pp-danger); border: 2px solid var(--pp-bg); }
+#pp-root .pp-muted { color: var(--pp-muted); }
+#pp-root .pp-error { color: var(--pp-danger); }
+#pp-root .pp-field + .pp-error { margin-bottom: 12px; }
+#pp-root .pp-error:empty { display: none; }
+#pp-root .pp-ok { color: var(--pp-ok); }
+#pp-root .pp-state { margin-right: 12px; }
+#pp-root .pp-help-top { margin: 0 0 12px; }
+#pp-root .pp-hint-flat { margin-left: 0; }
+#pp-root .pp-steps { margin: 0 0 16px; padding-left: 22px; list-style: decimal; }
+#pp-root .pp-steps li { margin: 6px 0; }
+#pp-root .pp-kv { display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; align-items: baseline; }
+#pp-root .pp-kv > * { min-width: 0; overflow-wrap: anywhere; }
+#pp-root .pp-gap { height: 16px; }
 `;
 
   function injectStyle() {
@@ -1437,7 +1540,8 @@
     }
 
     popup.appendChild(h('div', { class: 'pp-popup-foot' },
-      h('button', { type: 'button', class: 'pp-btn', text: T.manageBtn, onclick: () => { closePopup(); showManager(); } })));
+      h('button', { type: 'button', class: 'pp-btn', text: T.manageBtn, onclick: () => { closePopup(); showManager(); } },
+        getSyncConfig() && getSyncStatus().error ? h('span', { class: 'pp-dot', title: T.syncFailed }) : null)));
   }
 
   function positionPopup(popup, mouseY) {
@@ -1813,6 +1917,7 @@
       h('button', { type: 'button', class: 'pp-btn', text: T.exportBtn, onclick: doExport }),
       h('button', { type: 'button', class: 'pp-btn', text: T.tagsBtn, onclick: () => showTagManager() }),
       h('button', { type: 'button', class: 'pp-btn pp-btn-trash', onclick: () => showTrash() }, T.trash, trashCount),
+      h('button', { type: 'button', class: 'pp-btn', text: T.syncBtn, onclick: () => showSync() }),
       h('span', { class: 'pp-spacer' }),
       h('button', { type: 'button', class: 'pp-btn pp-btn-primary', text: T.addBtn, onclick: () => showEditor(null) }),
       h('button', { type: 'button', class: 'pp-btn', text: T.close, onclick: () => close() }));
@@ -1923,6 +2028,166 @@
     const dlg = openDialog({ title: T.trash, body: list, footer, onCancel: close });
     trashRefresh = refresh;
     refresh();
+  }
+
+  // ───────────────────────── 同步視窗 ─────────────────────────
+
+  const NOW_WITHIN_MS = 60000;               // 一分鐘內都顯示「剛剛」（ms）
+  const SYNC_VIEW_TICK_MS = 10000;           // 視窗開著時，「幾分鐘前」多久更新一次（ms）
+  const SUGGESTED_REPO = 'prompt-popout-data';
+
+  const maskToken = (t) => `${t.slice(0, 4)}…${t.slice(-4)}`;
+  const syncErrorText = (code) => T.syncErrors[code] || T.syncErrors.unknown;
+  function agoText(ms) {
+    const d = Date.now() - ms;
+    if (d < NOW_WITHIN_MS) return T.justNow;
+    return d < 3600000 ? T.minutesAgo(Math.floor(d / 60000)) : formatDeletedAt(ms);
+  }
+  // 接受「帳號/名稱」或整個網址；看不懂回傳空字串
+  function parseRepo(s) {
+    const m = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/*$/i.exec(s.trim());
+    return m ? m[1] : '';
+  }
+  const newRepoUrl = () => `https://github.com/new?${new URLSearchParams({ name: SUGGESTED_REPO, description: 'Prompt Popout sync data', visibility: 'private' })}`;
+  // 參數照 GitHub 文件「Managing your personal access tokens」；選哪個 repo 沒有參數可帶
+  function newTokenUrl(repo) {
+    const q = { name: 'Prompt Popout sync', expires_in: 'none', contents: 'write' };
+    if (repo) { q.target_name = repo.split('/')[0]; q.description = repo; }
+    return `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams(q)}`;
+  }
+  function extLink(text, href) {
+    return h('a', { class: 'pp-link', href, target: '_blank', rel: 'noopener noreferrer', text });
+  }
+
+  function showSync() {
+    const body = h('div');
+    const footer = h('div', { style: 'display:contents' });
+    const viewKind = () => (!getSyncConfig() ? 'setup' : getSyncStatus().error ? 'fail' : 'ok');
+    let shown = '';
+    let lastRepo = '';
+    let busy = false;
+    let updateStatus = () => {};
+
+    const button = (text, onclick, cls) => h('button', { type: 'button', class: 'pp-btn' + (cls ? ' ' + cls : ''), text, onclick });
+    const textInput = (placeholder) => h('input', { type: 'text', placeholder, autocomplete: 'off', spellcheck: 'false' });
+    const field = (label, hint, input) => h('div', { class: 'pp-field' },
+      h('label', null, h('span', { class: 'pp-label-row' }, h('span', { class: 'pp-label', text: label }), hint ? h('span', { class: 'pp-hint pp-hint-flat', text: hint }) : null), input));
+    const tokenLink = (text, repoOf) => {
+      const a = extLink(text, newTokenUrl(repoOf()));
+      a.addEventListener('mousedown', () => { a.href = newTokenUrl(repoOf()); });
+      a.addEventListener('focus', () => { a.href = newTokenUrl(repoOf()); });
+      return a;
+    };
+
+    // 按下去到有結果之間停用按鈕並換字；寬度固定，不會跳動
+    async function runBusy(btn, busyText, work) {
+      if (busy) return;
+      busy = true;
+      const label = btn.textContent;
+      // 停用的按鈕會失去焦點，Esc 就收不到；先把焦點交給視窗，做完再還給按鈕
+      const focused = document.activeElement === btn;
+      if (focused) dlg.overlay.firstChild.focus();
+      btn.textContent = busyText;
+      btn.disabled = true;
+      try { await work(); } finally {
+        busy = false;
+        btn.textContent = label;
+        btn.disabled = false;
+        refresh();
+        if (focused && btn.isConnected && document.activeElement === dlg.overlay.firstChild) btn.focus();
+      }
+    }
+
+    function renderSetup() {
+      const repoIn = textInput(T.repoPlaceholder);
+      repoIn.value = lastRepo;
+      const tokenIn = textInput('github_pat_…');
+      const error = h('div', { class: 'pp-error', role: 'alert' });
+      body.append(
+        h('div', { class: 'pp-help pp-help-top', text: T.syncIntro }),
+        h('ol', { class: 'pp-steps' },
+          h('li', null, extLink(T.syncStepRepo, newRepoUrl())),
+          h('li', null, tokenLink(T.syncStepToken, () => parseRepo(repoIn.value)), T.syncStepTokenNote),
+          h('li', { text: T.syncStepFill })),
+        field(T.repoLabel, '', repoIn),
+        field(T.tokenLabel, T.tokenHint, tokenIn),
+        error,
+        h('div', { class: 'pp-help', text: T.syncHistoryNote }));
+      const start = button(T.syncStart, () => {
+        const repo = parseRepo(repoIn.value);
+        const token = tokenIn.value.trim();
+        error.textContent = !repo ? T.needRepo : !token ? T.needToken : '';
+        if (!repo) { repoIn.focus(); return; }
+        if (!token) { tokenIn.focus(); return; }
+        runBusy(start, T.connecting, async () => {
+          const code = await connectSync(repo, token);
+          if (code) error.textContent = syncErrorText(code);
+        });
+      }, 'pp-btn-primary pp-btn-wide');
+      footer.append(h('span', { class: 'pp-spacer' }), start, button(T.close, close));
+      onEnter = () => start.click();
+    }
+
+    function renderConnected(failed) {
+      const cfg = getSyncConfig();
+      lastRepo = cfg.repo;
+      const status = h('span');
+      const okAt = h('span');
+      const row = (label, value) => [h('span', { class: 'pp-muted', text: label }), value];
+      updateStatus = () => {
+        const st = getSyncStatus();
+        status.replaceChildren(h('span', { class: failed ? 'pp-state pp-error' : 'pp-state pp-ok', text: failed ? T.syncFailed : T.synced }), failed ? syncErrorText(st.error) : agoText(st.okAt));
+        okAt.textContent = st.okAt ? formatDeletedAt(st.okAt) : T.neverSynced;
+      };
+      updateStatus();
+      body.append(h('div', { class: 'pp-kv' },
+        row(T.statusLabel, status),
+        failed ? row(T.lastOkLabel, okAt) : null,
+        row('repo', extLink(cfg.repo, `https://github.com/${cfg.repo}`)),
+        row(T.tokenLabel, h('span', { text: maskToken(cfg.token) }))));
+      let main;
+      if (failed) {
+        const tokenIn = textInput('github_pat_…');
+        body.append(h('div', { class: 'pp-gap' }), field(T.newTokenLabel, T.newTokenHint, tokenIn),
+          h('div', { class: 'pp-help' }, tokenLink(T.syncStepToken, () => cfg.repo), T.syncStepTokenNote));
+        main = button(T.reconnect, () => runBusy(main, T.connecting, async () => {
+          const token = tokenIn.value.trim();
+          if (!token) { await syncNow(); return; } // 沒貼新的就用原本的再試一次
+          const code = await connectSync(cfg.repo, token);
+          // 新權杖不能用：原因寫在狀態列，跟原本的失敗同一個位置
+          if (code) saveSyncStatus(code);
+        }), 'pp-btn-primary pp-btn-wide');
+      } else {
+        main = button(T.syncNowBtn, () => runBusy(main, T.syncing, syncNow), 'pp-btn-primary pp-btn-wide');
+      }
+      footer.append(button(T.syncStop, () => { stopSync(); refresh(); }), h('span', { class: 'pp-spacer' }), main, button(T.close, close));
+      onEnter = () => main.click();
+    }
+
+    let onEnter = () => {};
+    // 種類沒變就只更新文字：使用者可能正在貼權杖，整個重畫會把打到一半的清掉
+    function refresh() {
+      const kind = viewKind();
+      if (kind === shown) { updateStatus(); return; }
+      if (busy) return; // 按鈕還在等結果，結束時會再更新
+      shown = kind;
+      updateStatus = () => {};
+      body.textContent = '';
+      footer.textContent = '';
+      if (kind === 'setup') renderSetup(); else renderConnected(kind === 'fail');
+      // 原本有焦點的按鈕被換掉後，Esc 一樣會收不到
+      if (dlg && !dlg.overlay.contains(document.activeElement)) dlg.overlay.firstChild.focus();
+    }
+    let dlg = null;
+    let timer = 0;
+    function close() { clearInterval(timer); syncViewRefresh = null; dlg.close(); }
+    refresh();
+    dlg = openDialog({
+      title: T.syncBtn, body, footer, onCancel: close,
+      onKeyDown: (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.tagName === 'INPUT') { e.preventDefault(); onEnter(); } },
+    });
+    syncViewRefresh = refresh;
+    timer = setInterval(refresh, SYNC_VIEW_TICK_MS);
   }
 
   // onClosed：從編輯頁開啟時，關閉後讓編輯頁重繪標籤勾選區

@@ -58,7 +58,7 @@ window.GM_info = { script: { version: 'TEST' } };
 window.GM_xmlhttpRequest = (q) => { __gh({ method: q.method, url: q.url, headers: q.headers, data: q.data }).then((r) => (r ? q.onload(r) : q.onerror({ error: 'offline' }))); };`;
 
 async function openBrowser(browser, gh, store, opts = {}) {
-  const ctx = await browser.newContext({ locale: 'zh-TW', viewport: { width: 1200, height: 900 }, colorScheme: opts.dark ? 'dark' : 'light' });
+  const ctx = await browser.newContext({ locale: opts.locale || 'zh-TW', viewport: { width: 1200, height: 900 }, colorScheme: opts.dark ? 'dark' : 'light' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(4000);
   const errors = [];
@@ -253,6 +253,72 @@ const CASES = {
   },
 };
 
+const top = (A) => A.page.locator('#pp-root .pp-dialog').last();
+const btn = (A, name) => top(A).getByRole('button', { name, exact: true });
+const openSync = async (A, name = '同步') => { await A.run(() => __menu[0]()); await btn(A, name).click(); };
+const footText = (A) => top(A).locator('.pp-dialog-foot .pp-btn').allInnerTexts().then((a) => a.join());
+CASES['介面：設定到停止'] = async (open, gh, ck) => {
+  const s = base(); delete s['pp.sync'];
+  const A = await open(s); await openSync(A);
+  ck('還沒設定：按鈕順序', await footText(A) === '開始同步,關閉', await footText(A));
+  const [repoIn, tokenIn] = [top(A).locator('input').nth(0), top(A).locator('input').nth(1)];
+  await btn(A, '開始同步').click();
+  ck('沒填 repo 會提示、不連線', /請填 repo/.test(await top(A).innerText()) && gh.log.length === 0);
+  await repoIn.fill(`https://github.com/${REPO}.git`); await btn(A, '開始同步').click();
+  ck('沒填權杖會提示、不連線', /請貼上權杖/.test(await top(A).innerText()) && gh.log.length === 0);
+  await top(A).getByRole('link', { name: '產生權杖' }).focus();
+  const u = new URL(await top(A).getByRole('link', { name: '產生權杖' }).getAttribute('href'));
+  ck('權杖網址預填', u.pathname === '/settings/personal-access-tokens/new' && u.searchParams.get('expires_in') === 'none' && u.searchParams.get('contents') === 'write' && u.searchParams.get('target_name') === 'me' && u.searchParams.get('name').length <= 40, u.href);
+  const n = new URL(await top(A).getByRole('link', { name: '建立私人 repo' }).getAttribute('href'));
+  ck('建 repo 網址預填私人', n.searchParams.get('visibility') === 'private' && n.searchParams.get('name') === 'prompt-popout-data', n.href);
+  const w0 = (await btn(A, '開始同步').boundingBox()).width;
+  await A.run(() => { const real = GM_xmlhttpRequest; window.GM_xmlhttpRequest = (q) => setTimeout(() => real(q), 150); });
+  await tokenIn.fill('wrong'); await btn(A, '開始同步').click();
+  ck('等待中停用、寬度不變', await btn(A, '連線中').isDisabled() && (await btn(A, '連線中').boundingBox()).width === w0);
+  await btn(A, '開始同步').waitFor();
+  ck('失敗寫原因、已填的還在、不存設定', /權杖無效/.test(await top(A).innerText()) && (await repoIn.inputValue()).includes(REPO) && !(await A.st())['pp.sync']);
+  await tokenIn.fill(` ${TOKEN} `); await tokenIn.press('Enter'); await btn(A, '立即同步').waitFor();
+  const t = await top(A).innerText();
+  ck('成功：狀態、repo、權杖只顯示頭尾', /已同步/.test(t) && /剛剛/.test(t) && t.includes(REPO) && t.includes('gith…1234') && !t.includes(TOKEN), t);
+  ck('正常：按鈕順序', await footText(A) === '停止同步,立即同步,關閉', await footText(A));
+  ck('停止同步不是紅字', !(await btn(A, '停止同步').getAttribute('class')).includes('danger'));
+  const puts = gh.log.length; await btn(A, '立即同步').click(); await btn(A, '立即同步').waitFor();
+  ck('立即同步會連線', gh.log.length > puts);
+  await A.page.keyboard.press('Escape'); ck('Esc 只關同步視窗', await A.page.locator('#pp-root .pp-dialog').count() === 1);
+  await btn(A, '同步').click(); await btn(A, '停止同步').click();
+  const st = await A.st();
+  ck('停止：回到設定畫面、repo 留著、權杖清掉、提示詞都在', await footText(A) === '開始同步,關閉' && await top(A).locator('input').nth(0).inputValue() === REPO && !st['pp.sync'] && ids(st['pp.prompts']) === 'a,b,c');
+  await A.page.keyboard.press('Escape'); ck('畫面換過之後 Esc 仍有效', await A.page.locator('#pp-root .pp-dialog').count() === 1);
+};
+CASES['介面：失敗與紅點'] = async (open, gh, ck) => {
+  const A = await open(base()); await A.sync();
+  const dot = async () => { const c = await A.page.locator('.card').boundingBox(); await A.page.mouse.move(5, 5); await sleep(450); await A.page.mouse.move(c.x + 8, c.y + c.height / 2); await sleep(400); const n = await A.page.locator('.pp-popup .pp-dot:visible').count(); const open1 = await A.page.locator('.pp-popup:visible').count(); await A.page.keyboard.press('Escape'); return open1 ? n : -1; };
+  ck('正常時沒有紅點', await dot() === 0);
+  await A.run((c) => GM_setValue('pp.sync', c), { repo: REPO, token: 'github_pat_dead' }); await A.sync();
+  ck('失敗時管理亮紅點', await dot() === 1);
+  await openSync(A);
+  let t = await top(A).innerText();
+  ck('寫出原因與上次成功時間', /同步失敗/.test(t) && /權杖無效/.test(t) && /上次成功\s+今天/.test(t), t);
+  ck('失敗：按鈕順序', await footText(A) === '停止同步,重新連線,關閉', await footText(A));
+  await top(A).locator('input').fill('half'); await A.sync();
+  ck('背景同步又失敗時，打到一半的權杖還在', await top(A).locator('input').inputValue() === 'half');
+  await btn(A, '重新連線').click(); await btn(A, '重新連線').waitFor();
+  ck('新權杖也錯：仍是失敗、舊設定不動', (await A.st())['pp.sync'].token === 'github_pat_dead' && await footText(A) === '停止同步,重新連線,關閉');
+  await top(A).locator('input').fill(TOKEN); await btn(A, '重新連線').click(); await btn(A, '立即同步').waitFor();
+  ck('換有效的權杖就恢復', /已同步/.test(await top(A).innerText()));
+  gh.mode = 'offline'; await btn(A, '立即同步').click(); await btn(A, '重新連線').waitFor();
+  ck('斷網寫會自動再試', /自動再試/.test(await top(A).innerText()));
+  gh.mode = ''; await btn(A, '重新連線').click(); await btn(A, '立即同步').waitFor();
+  ck('沒貼新權杖就用原本的重試', (await A.st())['pp.sync'].token === TOKEN);
+  await btn(A, '關閉').click(); await btn(A, '關閉').click();
+  ck('恢復後紅點消失', await dot() === 0);
+};
+CASES['匯出檔沒有權杖'] = async (open, gh, ck) => {
+  const A = await open(base()); await A.sync();
+  const text = await A.run(() => new Promise((res) => { const B = window.Blob; window.Blob = function (parts, o) { res(parts.join('')); return new B(parts, o); }; __menu[0](); [...document.querySelectorAll('#pp-root .pp-btn')].find((b) => b.textContent === '匯出').click(); }));
+  ck('沒有權杖與 repo', /內容 a/.test(text) && !/github_pat|me\/data/.test(text));
+};
+
 // 每個反證只改壞一條，並寫明應該失敗的情境
 const MUTANTS = [
   ['永久刪除不留紀錄', '    markGone(entries);\n', '', '刪除、還原、永久刪除'],
@@ -264,10 +330,33 @@ const MUTANTS = [
   ['409 當成錯誤', 'if (res.status === 409 ||', 'if (', '寫入撞到別人'],
   ['不擋看不懂的檔案', "if (!parsed || parsed.format !== SYNC_FORMAT) throw new SyncError('badFile');", '', '要使用者處理的錯誤'],
   ['移動用畫面位置', 'const at = arr.findIndex((x) => x.id === p.id);', 'const at = i;', '排列順序'],
+  ['狀態更新就整個重畫', 'if (kind === shown) { updateStatus(); return; }', '', '介面：失敗與紅點'],
+  ['紅點不亮', 'getSyncConfig() && getSyncStatus().error ?', 'false ?', '介面：失敗與紅點'],
+  ['換畫面後不補焦點', 'if (dlg && !dlg.overlay.contains(document.activeElement)) dlg.overlay.firstChild.focus();', '', '介面：設定到停止'],
+  ['權杖整串顯示', '`${t.slice(0, 4)}…${t.slice(-4)}`', 't', '介面：設定到停止'],
   ['沒設定也連線', 'return c && c.repo && c.token ? c : null;', "return c || { repo: 'me/data', token: 'x' };", '沒設定就不連線'],
 ];
 
+// --shots <目錄>：各狀態 × 深淺色 × 中英文截圖，給人看
+async function shots(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const browser = await PW.chromium.launch();
+  for (const locale of ['zh-TW', 'en-US']) for (const dark of [false, true]) {
+    const L = locale === 'zh-TW' ? '同步' : 'Sync';
+    const gh = new FakeGitHub();
+    const snap = (A, n) => A.page.screenshot({ path: path.join(dir, `${n}-${locale}-${dark ? 'dark' : 'light'}.png`), clip: n === 'popup' ? { x: 180, y: 0, width: 420, height: 300 } : { x: 240, y: 150, width: 720, height: 600 } });
+    const s = base(); delete s['pp.sync'];
+    const A = await openBrowser(browser, gh, s, { dark, locale }); await openSync(A, L); await snap(A, 'setup');
+    const B = await openBrowser(browser, gh, base(), { dark, locale }); await B.sync(); await B.run(() => __menu[0]()); await snap(B, 'manager'); await btn(B, L).click(); await snap(B, 'ok');
+    const C = await openBrowser(browser, gh, Object.assign(base(), { 'pp.sync': { repo: REPO, token: 'github_pat_dead' }, 'pp.syncStatus': { okAt: Date.now() - 86400000, error: '', errorAt: 0 } }), { dark, locale }); await C.sync();
+    const c = await C.page.locator('.card').boundingBox(); await C.page.mouse.move(c.x + 8, c.y + c.height / 2); await sleep(400); await snap(C, 'popup'); await C.page.keyboard.press('Escape');
+    await openSync(C, L); await snap(C, 'fail');
+  }
+  await browser.close();
+}
+
 (async () => {
+  if (process.argv.includes('--shots')) { await shots(process.env.SHOT_DIR || '/tmp/sync-shots'); return; }
   if (process.argv.includes('--mutants')) {
     let bad = 0;
     for (const [name, from, to, only] of MUTANTS) {
