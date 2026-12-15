@@ -19,7 +19,7 @@
 - `@supportURL https://github.com/bgtsai/prompt-popout/issues`
 - `@updateURL` 與 `@downloadURL`：`https://raw.githubusercontent.com/bgtsai/prompt-popout/main/prompt_popout.user.js`
 - `@match`：`*://claude.ai/*`、`*://chatgpt.com/*`、`*://gemini.google.com/*`、`*://grok.com/*`（v1.5.0；不含 x.com 裡的 Grok）
-- `@grant`：只用到的 GM 函式（值的讀寫、註冊選單指令、GM_info 可直接用）
+- `@grant`：只用到的 GM 函式（值的讀寫、註冊選單指令、GM_info 可直接用；v1.7.0 起加 `GM_xmlhttpRequest` 與 `@connect api.github.com`，只給同步用）
 - `@run-at document-end`、`@noframes`
 
 ## 2. 命名與程式慣例（必守）
@@ -201,7 +201,7 @@
 
 ## 10. 資料模型與儲存
 
-- GM 儲存鍵：`pp.prompts`、`pp.tags`、`pp.trash`（v1.6.0）。
+- GM 儲存鍵：`pp.prompts`、`pp.tags`、`pp.trash`（v1.6.0）、`pp.sync`、`pp.syncStatus`、`pp.syncMeta`（v1.7.0，見第 16 節）。
 - `pp.trash`：陣列，最近刪的在前。元素：`{ kind: 'prompt'|'tag', item, deletedAt: ms, index, afterId, promptIds? }`；`promptIds` 只有標籤有，記錄用過它的提示詞。不進匯出檔、不自動清理。
 - 提示詞與標籤新增、修改、還原時寫入 `updatedAt`（ms，v1.6.0，給之後的同步用；舊資料沒有此欄視為 0）。
 - `pp.prompts`：陣列，順序即顯示順序。元素：`{ id: string, title: string, text: string, fill: boolean, autoSend: boolean, tagIds: string[] }`。
@@ -211,7 +211,7 @@
 
 ## 11. 不做的事
 
-- 不支援其他網站、快捷鍵、雲端同步、使用次數統計、進階填空語法（下拉選單、隱藏變數、檔案）。
+- 不支援其他網站、快捷鍵、使用次數統計、進階填空語法（下拉選單、隱藏變數、檔案）。
 - 不讀寫任何其他 GM 儲存鍵。
 
 ## 12. 交付前自檢
@@ -240,3 +240,29 @@
 - 還原提示詞：接回刪除當下的前一筆後面；前一筆也不在了就用原本的位置。
 - 還原標籤：貼回所有用過它的提示詞（含還在回收桶裡的）；已有同名標籤就併進去。
 - 單筆刪除＝永久刪除、不確認；全部刪除要確認一次（唯一保留的確認）。
+
+## 16. 同步（v1.7.0）
+
+資料與連線
+- 使用者自己的 GitHub 私人 repo，檔案 `prompt-popout.json`：`{ format: 'prompt-popout-sync', version: 1, orderAt: {prompts, tags}, prompts, tags, trash, gone }`。`gone` 是永久刪除紀錄 `{ id: ms }`。
+- `pp.sync`：`{ repo, token }`，只留在該瀏覽器；不進匯出檔、不上傳、不寫進 log。沒有這個鍵就完全不連線。
+- `pp.syncStatus`：`{ okAt, error, errorAt }`。`pp.syncMeta`：`{ orderAt, gone }`，沒開同步時也記。
+- 一律走 `GM_xmlhttpRequest`；GET 網址每次加不同參數（GitHub 允許快取 60 秒）。公開的 repo 拒絕。看不懂或較新版的檔案不覆寫。
+
+時機
+- 打開網頁、切回分頁或視窗（離上次成功 5 秒內不抓）、恢復連線時抓；修改後 3 秒上傳，連續修改合併成一次。
+- 連不上、逾時、5xx、次數限制：30 秒後自動再試。權杖或 repo 的問題不在切換分頁時重打。
+
+合併
+- 每個 id 取最新狀態：清單裡（`updatedAt`，沒有視為 0）、回收桶（`deletedAt` 與 `updatedAt` 取大）、永久刪除。時間相同以遠端為準。
+- 「本機沒有」不算刪除，一定要有紀錄才算。
+- 排列順序看 `orderAt`，晚的為準，不在裡面的補在後面。
+- 同名標籤（不分大小寫）併成一個，留遠端那個。
+- 第一次連上：內容完全相同的提示詞只留一筆（不比 id 與時間）。
+- 寫入時 sha 不符（409）就重抓、合併、再寫，最多 5 次。
+- 已知限制：同一筆兩邊都改只留較晚的；刪除標籤也會更新用過它的提示詞的時間。
+
+介面
+- 管理視窗底部〔同步〕排在〔回收桶〕後面。視窗三種狀態：還沒設定（三步驟、兩個欄位、〔開始同步〕〔關閉〕）、正常（〔停止同步〕……〔立即同步〕〔關閉〕）、失敗（紅字原因、上次成功、新權杖欄、〔重新連線〕）。
+- 權杖只顯示頭尾各 4 碼。先確認能同步才存設定；停止同步只清掉這個瀏覽器的設定。
+- 失敗時跳出選單的〔管理〕亮紅點。

@@ -14,6 +14,7 @@ Keep the prompts you use all the time one hover away. Prompt Popout puts a slim 
 - **Auto-send** — optionally hit send for you once the text is in.
 - **Tags** — sort prompts with coloured tags and click a tag at the top of the list to show just those. Pick several and you'll only see prompts that have all of them.
 - **Trash** — deleted prompts and tags go to the trash first. Restore one and it goes back to its old place, tags included.
+- **Sync** (off by default) — keep prompts, tags and trash the same in several browsers through your own private GitHub repo.
 - **Import / export** — back up your prompts, or move them to another computer, as a JSON file.
 - **Samples to start with** — a fresh install comes with six sample prompts and three tags (Translate, Writing, Code), so you can try fill-in blanks, auto-send and tag filtering right away. Edit or delete them as you like; they won't come back.
 - **Built-in help** — *Details* links in the editor show, with examples, how fill-in blanks and auto-send work.
@@ -69,6 +70,22 @@ For example, with `Translate into [language::English], [tone] tone.` you're aske
 
 If a prompt has square brackets that aren't meant to be blanks, such as a Markdown link `[text](url)`, just untick **Use fill-in blanks** for that prompt.
 
+## Syncing between browsers
+
+You'll need a GitHub account. Set it up once per browser and it runs by itself:
+
+1. Go to **Manage** → **Sync**, click **Create a private repo** and create it on GitHub. Skip this if you already have one.
+2. Click **Generate a token**. The permission and "no expiration" are already filled in; under **Repository access**, pick **Only select repositories**, choose that repo, and generate it.
+3. Paste the repo name and the token back into the window and click **Start**.
+
+In your second browser, just enter the same repo name and token. The two sets are merged the first time, and identical prompts are kept only once.
+
+- The latest version is fetched when you open a page or come back to the tab. Changes are uploaded 3 seconds after you make them. If you're offline they wait in your browser until the connection is back.
+- If the same prompt was changed in two places, the later change wins.
+- If something goes wrong, **Manage** in the list shows a red dot and the Sync window tells you why.
+- The token stays in Tampermonkey in that browser. It's never exported or uploaded, and it can only reach that one repo. Public repos are refused.
+- GitHub keeps a change history, so permanently deleted prompts can still be seen in the repo's history. To get rid of them, delete the repo and start a new one.
+
 ## Bringing prompts over from another tool
 
 If your old tool exported a JSON file where each prompt has `title`, `text`, `usePlaceholders`, `autoExecute` and `tags`, `tools/convert.html` turns it into a file Prompt Popout can import:
@@ -80,7 +97,7 @@ If your old tool exported a JSON file where each prompt has `title`, `text`, `us
 ## Notes
 
 - Tested on simulated pages in Chromium, Firefox and WebKit. If a site update makes the handle disappear, please open an issue.
-- Your data stays in Tampermonkey in your own browser and is never sent anywhere.
+- Your data stays in Tampermonkey in your own browser. Nothing is sent anywhere unless you turn on sync, and then only to your own GitHub repo.
 
 ## License
 

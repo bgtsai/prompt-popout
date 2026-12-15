@@ -8,6 +8,7 @@ Keep the prompts you use all the time one hover away. Prompt Popout puts a slim 
 - **Auto-send** — optionally hit send for you once the text is in.
 - **Tags** — sort prompts with coloured tags and filter the list with a click.
 - **Trash** — restore anything you deleted by mistake.
+- **Sync** (off by default) — keep several browsers the same through your own private GitHub repo.
 - **Import / export** as a JSON file.
 - **Samples to start with** — six sample prompts and three tags on first install.
 - Interface in English or Traditional Chinese, following your browser's language.
@@ -34,6 +35,6 @@ The chat box gets the finished sentence:
 
 ## Privacy
 
-Your prompts stay in Tampermonkey in your own browser and are never sent anywhere.
+Your prompts stay in Tampermonkey in your own browser. Nothing is sent anywhere unless you turn on sync, and then only to your own GitHub repo (that's why the script asks for access to `api.github.com`).
 
 Full documentation and source: [github.com/bgtsai/prompt-popout](https://github.com/bgtsai/prompt-popout)

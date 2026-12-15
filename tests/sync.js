@@ -370,6 +370,8 @@ async function shots(dir) {
     }
     process.exit(bad ? 1 : 0);
   }
+  // 雲端是直接注入腳本，測不到授權；至少確認標頭有寫
+  check('[標頭] 有 GM_xmlhttpRequest 與 @connect api.github.com，沒有萬用字元', /^\/\/ @grant\s+GM_xmlhttpRequest$/m.test(SOURCE) && (SOURCE.match(/^\/\/ @connect\s+\S+$/gm) || []).join().replace(/\s+/g, ' ') === '// @connect api.github.com');
   await Promise.all(ENGINES.map(async (engine) => {
     const browser = await PW[engine].launch();
     for (const [name, fn] of Object.entries(CASES)) {

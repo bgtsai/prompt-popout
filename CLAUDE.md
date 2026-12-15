@@ -27,40 +27,12 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 - 改截圖：`node tests/shot.js`；Greasy Fork 說明檔的圖用 `<img width="原圖寬一半">`。
 - 雲端缺 Firefox／WebKit 時：在 playwright 套件的目錄跑 `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw npx playwright install firefox webkit`，Chromium 用 `/opt/pw-browsers` 的連結過去。全套約 6 分鐘，用 `ENGINES=`、`SITES=` 縮小範圍。
 
-## 下一步：v1.7.0 同步（設計已定案、已授權開工）
+## 等使用者實測：v1.7.0 同步（分支 `feat/sync`，2026-12-15）
 
-**進度（分支 `feat/sync`）**：第 ① 批同步核心完成（合併、讀寫、`connectSync`／`stopSync`／`syncNow`，測試 `tests/sync.js`）。第 ② 批介面完成（`showSync`，截圖：`node tests/sync.js --shots`）。剩第 ③ 批全套回歸與說明文件。
-
-產生權杖網址（官方文件已查）：`https://github.com/settings/personal-access-tokens/new?name=…&description=…&target_name=帳號&expires_in=none&contents=write`；要選哪個 repo 沒有參數，介面要寫明請使用者自己選。
-
-使用者看過設計與 mockup 後同意「照建議直接改」，並已建好私人 repo。v1.6.0 沒問題之後就做這批。
-
-**資料放哪**
-- 使用者自己的 GitHub 私人 repo，一個 JSON 檔，用 contents API 讀寫（更新要帶 sha；409 就重抓、合併、再寫，最多重試幾次）。
-- 一律走 `GM_xmlhttpRequest`＋`@connect api.github.com`：網站的 CSP 會擋頁面 fetch（Grok 實測）。
-- 權杖：fine-grained、只限那一個 repo 的 Contents 讀寫、不設到期日（使用者定）。由使用者自己產生並貼進介面；只存在該瀏覽器的 GM 儲存，不進匯出檔、不上傳、不寫進 log，介面只顯示頭尾各 4 碼。
-- 預設關閉，沒設定就完全不連線（Greasy Fork 有其他使用者）。
-
-**何時同步**
-- 打開網頁、切回分頁時抓一次；新增、修改、刪除、還原、調順序後 3 秒上傳，連續修改合併成一次。連不上先存本機，恢復後補傳。
-
-**怎麼合併**
-- 逐筆比時間，留較晚的：`updatedAt`（v1.6.0 起寫入，舊資料沒有視為 0）、回收桶的 `deletedAt`、永久刪除的時間。
-- 永久刪除要留一筆只有 id 與時間的紀錄，否則會被另一個瀏覽器同步回來。v1.6.0 的永久刪除沒有留，同步開啟前不影響。
-- 排列順序是整份清單的性質，要另外記一個時間，晚的那份為準，不在裡面的 id 補在後面。
-- 回收桶共用，在一邊刪的可以到另一邊還原。
-- 第一次開啟：兩邊合併，內容完全相同的只留一筆（兩個瀏覽器的 id 不同，範例提示詞也會重複）；標籤依名稱合併。
-- 上傳前重讀本機資料：使用者可能開好幾個分頁。
-
-**介面**（mockup 第 2、6、7、8 區，使用者已同意；網址在交接的開場白）
-- 管理視窗底部加〔同步〕，排在〔回收桶〕後面。
-- 還沒設定：三步驟說明（建 repo、產生權杖兩個預先填好的網址）、repo 名稱欄、權杖欄、〔開始同步〕〔關閉〕。
-- 正常：狀態與多久前、repo 連結、權杖頭尾 4 碼；左〔停止同步〕，右〔立即同步〕〔關閉〕。停止同步只清掉這個瀏覽器的權杖，不是紅字。
-- 失敗：紅字寫出原因、上次成功時間、可直接貼新權杖；〔重新連線〕。跳出選單的〔管理〕亮紅點。失敗不能默默停掉。
-
-**要講清楚的代價**：repo 會保留歷史，「永久刪除」刪不掉歷史裡的內容。
-
-**測試**：用假的 GitHub 伺服器（GM_xmlhttpRequest 替身）模擬兩個瀏覽器：同時改、一邊刪一邊改、409、401、斷網補傳、第一次合併去重。
+- 三批都做完：同步核心、同步視窗、說明文件。設計與行為見規格第 16 節。使用者的私人 repo 是 `bgtsai/prompt-popout-data`，權杖由他自己貼進介面，不經過 Claude。
+- 使用者兩個瀏覽器都測過、回報正常，才併入 `main`（併入就會發布到 Greasy Fork）。
+- 雲端測不到、只能實機確認：Tampermonkey 對 `api.github.com` 的連線授權（Chrome、Firefox）、真的 GitHub 讀寫、權杖預填網址。
+- 產生權杖網址的參數照官方文件：name、description、target_name、expires_in=none、contents=write；沒有選 repo 的參數。
 
 ## 待使用者決定
 
