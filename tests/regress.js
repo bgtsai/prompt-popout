@@ -70,7 +70,8 @@ const PAGES = {
     url: 'https://grok.com/',
     // 照 2026-12 實機量到的結構：卡片是 form、單行高 58px 圓角 29px、送出鈕有文字才出現（實機另有一個 aria-hidden 的 textarea，這裡沒放，因為填空測試會數 textarea）
     html: `<!doctype html><html><head><style>body{margin:0;background:rgb(249,248,246);font:16px sans-serif}.wrap{padding:200px 120px}
-      .card{position:relative;box-sizing:border-box;min-height:58px;border-radius:29px;background:#fff;padding:12px 16px;border:1px solid rgba(0,0,0,.08);overflow:clip;display:flex;align-items:center}
+      .card{position:relative;box-sizing:border-box;min-height:58px;border-radius:29px;background:#fff;padding:12px 16px;border:1px solid rgba(0,0,0,.08);overflow:clip;display:flex;align-items:center;isolation:isolate;overflow-clip-margin:24px}
+      .card::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:29px;box-shadow:0 2px 6px rgba(60,40,10,.03),0 8px 12px rgba(60,40,10,.03);transition:opacity .2s}
       .ProseMirror{flex:1;outline:none;line-height:24px}.ProseMirror p{margin:0}</style></head>
       <body><div class="wrap"><form class="card"><div class="tiptap ProseMirror" contenteditable="true" data-query-bar-editor="true" role="textbox"><p><br></p></div>
       <span id="slot"><button type="button" aria-label="語音模式">v</button></span></form></div>
@@ -160,6 +161,9 @@ async function runSite(engineName, browser, site) {
   const pillTop = site === 'grok' ? 16 : radius - 3;
   check(`${tag} 燈條 top=${pillTop}`, Math.abs(parseFloat(cb.afterT) - pillTop) < 0.6, cb.afterT);
   if (site === 'grok') {
+    const bf = await page.evaluate(() => { const c = document.querySelector('.card'), s = getComputedStyle(c, '::before'); return { tr: s.borderTopRightRadius, br: s.borderBottomRightRadius, tl: s.borderTopLeftRadius, sh: s.boxShadow, card: getComputedStyle(c).boxShadow }; });
+    check(`${tag} 網站自己的 ::before 不影響把手（右側直角、無陰影）`, bf.tr === '0px' && bf.br === '0px' && bf.tl === '29px' && bf.sh === 'none', bf);
+    check(`${tag} 網站原本的陰影仍在`, /12px/.test(bf.card), bf.card);
     const pill = await page.evaluate(async () => {
       const c = document.querySelector('.card'); const g = () => { const s = getComputedStyle(c, '::after'); return [parseFloat(s.top), parseFloat(s.height)]; };
       const one = g(); c.style.height = '156px'; await new Promise((r) => setTimeout(r, 50)); const many = g(); c.style.height = ''; return { one, many };

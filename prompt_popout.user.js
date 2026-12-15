@@ -2,7 +2,7 @@
 // @name               Prompt Popout
 // @name:zh-TW         Prompt Popout 提示詞快選
 // @namespace          https://github.com/bgtsai
-// @version            1.5.0
+// @version            1.5.1
 // @author             bgtsai
 // @description        Adds a handle to the left of AI chat inputs; hover it to pop out your saved prompts and click one to insert it.
 // @description:zh-TW  在 AI 聊天輸入框左側加一個把手，滑過即彈出已存的提示詞清單，點選即填入。
@@ -435,14 +435,22 @@
   padding-left: calc(var(--pp-w) + var(--pp-pl)) !important;
 }
 .pp-card.pp-card-static { position: relative !important; }
+/* 網站原本用卡片的 ::before 畫陰影（Grok），被我們的把手佔用後會消失，改由卡片自己補畫同一組陰影 */
+.pp-card.pp-card-shadow { box-shadow: var(--pp-shadow) !important; }
 .pp-card::before {
   content: "";
   position: absolute;
   left: 0; top: 0; bottom: 0;
   width: calc(var(--pp-w) + var(--pp-sep-w));
   box-sizing: border-box;
-  border-top-left-radius: inherit;
-  border-bottom-left-radius: inherit;
+  /* 網站可能也有自己的 ::before（Grok），沒寫到的屬性會沿用它的：右側圓角、陰影、位置、透明度都要明確蓋掉 */
+  right: auto !important; height: auto; margin: 0;
+  border-radius: 0 !important;
+  border-top-left-radius: inherit !important;
+  border-bottom-left-radius: inherit !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  transition: none;
   background: var(--pp-page-bg);
   border-right: var(--pp-sep-w) solid var(--pp-sep-color);
   cursor: pointer;
@@ -647,6 +655,14 @@
     setVar(card, '--pp-pill', 'transparent');
     // ::before/::after 需要定位祖先；卡片若是 static 才補 relative，避免動到網站原有定位
     card._ppStatic = isStatic;
+    // 網站自己的 ::before 陰影也只有現在讀得到，加了 class 之後那個偽元素就是我們的
+    const siteBefore = getComputedStyle(card, '::before');
+    const shadow = siteBefore.content !== 'none' && cs.boxShadow === 'none' ? siteBefore.boxShadow : 'none';
+    card._ppShadow = shadow && shadow !== 'none' ? shadow : '';
+    if (card._ppShadow) {
+      setVar(card, '--pp-shadow', card._ppShadow);
+      card.classList.add('pp-card-shadow');
+    }
     if (isStatic) card.classList.add('pp-card-static');
     card.classList.add('pp-card');
     recomputeColors(true);
@@ -654,8 +670,8 @@
 
   function detachCard(card) {
     if (!card) return;
-    card.classList.remove('pp-card', 'pp-active', 'pp-card-static');
-    for (const v of ['--pp-r', '--pp-w', '--pp-pill-off', '--pp-pl', '--pp-sep-w', '--pp-sep-color', '--pp-page-bg', '--pp-pill']) {
+    card.classList.remove('pp-card', 'pp-active', 'pp-card-static', 'pp-card-shadow');
+    for (const v of ['--pp-r', '--pp-w', '--pp-pill-off', '--pp-pl', '--pp-sep-w', '--pp-sep-color', '--pp-page-bg', '--pp-pill', '--pp-shadow']) {
       card.style.removeProperty(v);
     }
   }
@@ -708,11 +724,13 @@
     // React 重繪可能覆寫 className／style，class 或變數不見就補回
     if (!card.classList.contains('pp-card')) {
       if (card._ppStatic) card.classList.add('pp-card-static');
+      if (card._ppShadow) card.classList.add('pp-card-shadow');
       card.classList.add('pp-card');
     }
     if (!card.style.getPropertyValue('--pp-w')) {
       applyGeometryVars(card);
       setVar(card, '--pp-pl', card._ppPaddingLeft || '0px');
+      if (card._ppShadow) setVar(card, '--pp-shadow', card._ppShadow);
       setVar(card, '--pp-sep-w', state.sepW + 'px');
       setVar(card, '--pp-sep-color', state.sepColor);
       if (state.pageBg) setVar(card, '--pp-page-bg', state.pageBg);
