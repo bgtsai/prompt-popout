@@ -21,18 +21,11 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 
 ## 目前狀態（交接，2026-12-15）
 
-- 最新版本 **v1.6.0**，已在 `main`：支援 Claude、ChatGPT、Gemini、Grok；回收桶（規格第 15 節）；四個網站共用 SVG 圖示；按鈕為浮起來的樣式。使用者在自己的瀏覽器測過 v1.6.0，回報沒什麼問題。舊版本說明在 `docs/開發紀錄.md`。
+- 最新版本 **v1.7.0**，已在 `main`（2026-12-15 使用者實測沒問題後併入）：支援 Claude、ChatGPT、Gemini、Grok；回收桶（規格第 15 節）；用 GitHub 私人 repo 跨瀏覽器同步，預設關閉（規格第 16 節）。使用者的同步 repo 是 `bgtsai/prompt-popout-data`，權杖由他自己貼進介面，不經過 Claude。舊版本說明在 `docs/開發紀錄.md`。
 - 推送 `main` 就等於發布：Greasy Fork（https://greasyfork.org/en/scripts/601742-prompt-popout ）自動同步腳本與 `docs/greasyfork/` 兩份說明。所以流程固定為：先推測試分支 → 使用者實測回報正常 → 才併入 `main`。
 - 標頭的 `@name:zh-TW`／`@description:zh-TW` 必須保留。在 Greasy Fork 上操作要用 Chrome。
 - 改截圖：`node tests/shot.js`；Greasy Fork 說明檔的圖用 `<img width="原圖寬一半">`。
 - 雲端缺 Firefox／WebKit 時：在 playwright 套件的目錄跑 `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw npx playwright install firefox webkit`，Chromium 用 `/opt/pw-browsers` 的連結過去。全套約 6 分鐘，用 `ENGINES=`、`SITES=` 縮小範圍。
-
-## 等使用者實測：v1.7.0 同步（分支 `feat/sync`，2026-12-15）
-
-- 三批都做完：同步核心、同步視窗、說明文件。設計與行為見規格第 16 節。使用者的私人 repo 是 `bgtsai/prompt-popout-data`，權杖由他自己貼進介面，不經過 Claude。
-- 使用者兩個瀏覽器都測過、回報正常，才併入 `main`（併入就會發布到 Greasy Fork）。
-- 雲端測不到、只能實機確認：Tampermonkey 對 `api.github.com` 的連線授權（Chrome、Firefox）、真的 GitHub 讀寫、權杖預填網址。
-- 產生權杖網址的參數照官方文件：name、description、target_name、expires_in=none、contents=write；沒有選 repo 的參數。
 
 ## 待使用者決定
 
