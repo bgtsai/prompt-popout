@@ -45,12 +45,13 @@
 |---|---|---|
 | claude.ai | `div[data-testid="chat-input"]`、`div.ProseMirror[contenteditable="true"]` | `button[data-testid="chat-input-send"]`、`button[aria-label="Send message"]`、`button[aria-label="傳送訊息"]` |
 | chatgpt.com | `[data-composer-input] div.ProseMirror[contenteditable="true"]`（v1.4.2，ChatGPT 已拿掉 `#prompt-textarea`）、`#prompt-textarea`、`form div.ProseMirror[contenteditable="true"]`、`div.ProseMirror[contenteditable="true"]`、`textarea[name="prompt-textarea"]` | `[data-testid="send-button"]`、`#composer-submit-button` |
-| gemini.google.com | `rich-textarea div.ql-editor[contenteditable="true"]`、`div.ql-editor[contenteditable="true"]` | `button.send-button.submit`、`button:has(mat-icon[data-mat-icon-name="send"])`、`.send-button-container button` |
+| gemini.google.com | `[data-test-id="prompt-input"][contenteditable="true"]`、`form [data-lexical-editor="true"][contenteditable="true"]`（v1.5.2，2026-12 改版後）、`rich-textarea div.ql-editor[contenteditable="true"]`、`div.ql-editor[contenteditable="true"]` | `button[data-test-id="send-button"]`（v1.5.2）、`button.send-button.submit`、`button:has(mat-icon[data-mat-icon-name="send"])`、`.send-button-container button` |
 | grok.com（v1.5.0） | `div[data-query-bar-editor][contenteditable="true"]`、`form div.ProseMirror[contenteditable="true"]` | `button[data-testid="chat-submit"]`（有文字才出現）、`form:has(div[data-query-bar-editor]) button[type="submit"]` |
 
 - 選擇器若含 `:has` 而瀏覽器不支援會丟例外，嘗試時要個別 try/catch 後續試下一個。
 - 輸入框都是 contenteditable 富文字編輯器（Claude／ChatGPT 是 ProseMirror，Gemini 是 Quill），也可能是 textarea。**直接改 DOM 會被編輯器還原或送出空字串**，必須走瀏覽器的編輯指令（`document.execCommand`）讓編輯器自己的輸入管線處理；失敗時備援為派送一個帶 `text/plain` 的 paste 事件；最後派送 input 事件。textarea 則用原生 value setter 設值後派送 input 事件。
 - 已知事實：在 Claude 用 `insertText` 插入多行文字時，換行會被併成同一段。Claude 上要讓每一行成為獨立段落、空行保留為空段落（實作方式自行決定，例如插入 HTML 段落）。插入前游標移到內容最後。
+- Gemini 2026-12 改版後是 Lexical 編輯器：`insertText` 會吃掉換行，要逐行輸入、行間派送 `beforeinput`（`insertLineBreak`）；游標要放進最後一段文字裡（停在根節點尾端時 Firefox 會丟掉輸入），再等 60 ms 讓 Lexical 同步選取。不可用 paste 事件：Firefox 會清空腳本建立的剪貼簿內容（v1.5.2）。
 - 送出鈕在文字填入之後才變成可按（Claude 會從麥克風鈕換成送出鈕），所以「自動送出」要每 100 ms 輪詢一次，送出鈕存在且未 disabled、`aria-disabled` 不是 `"true"` 時點擊；最多等 4000 ms，逾時記 log 放棄。
 - Claude 有自家圖示字型：任何 `<span data-cds="Icon">` 都會套用該字型，其中私用區字元 U+E00F 是 Enter（↵）圖示。注意 Claude 首頁送出鈕是 U+E013（↑），不要拿錯。
 
@@ -65,7 +66,7 @@
 
 ### 5.2 內容讓位（卡片不撐大，v1.4.0 起）
 
-令 R＝卡片左上角圓角（`getComputedStyle` 讀，四捨五入取整；讀不到用 14）。區塊寬 W＝2R。
+令 R＝卡片左上角圓角（`getComputedStyle` 讀，四捨五入取整；讀不到用 14；超過卡片高度一半時取高度一半，v1.5.2，因 Gemini 單行時寫 9999px）。區塊寬 W＝2R。
 
 - 對卡片加 class（例如 `pp-card`），CSS 只有一條：`padding-left:calc(W + 原左內距) !important`。效果：卡片外框維持網站原本的大小與位置，把手佔卡片內最左邊 W 寬，原本的內容（輸入框、按鈕等）往右讓出 W；**卡片的框線、陰影、圓角全由網站自己畫**，我們不畫任何外框。
 - 不設 `box-sizing`、`width`、`margin`：沿用網站自己的盒模型，寬度 auto 時加內距不會撐大外框。
@@ -136,7 +137,7 @@
 1. 若該提示詞啟用「填空」：解析欄位，有欄位就開填空對話框；使用者取消則整個中止。
 2. 找輸入框；找不到則訊息框「找不到輸入框」。
 3. 依第 4 節方式插入文字（附加在現有內容之後）。
-4. 若啟用「自動送出」：依第 4 節等送出鈕可按後點擊。
+4. 若啟用「自動送出」（確定沒填進去時不送出，v1.5.2）：依第 4 節等送出鈕可按後點擊。
 
 ### 7.1 填空語法
 

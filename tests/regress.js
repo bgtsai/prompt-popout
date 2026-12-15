@@ -8,7 +8,7 @@ const PW = require(process.env.PW_MODULE || '/home/claude/.npm-global/lib/node_m
 const SCRIPT = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'prompt_popout.user.js'), 'utf8');
 const SHOT_DIR = process.argv[3] || '';
 const ENGINES = (process.env.ENGINES || 'chromium,firefox,webkit').split(',');
-const SITES = (process.env.SITES || 'claude,chatgpt,gemini,grok').split(',');
+const SITES = (process.env.SITES || 'claude,chatgpt,gemini,gemininew,grok').split(',');
 
 // GM API 模擬：同步與 Promise 兩種介面都給
 const SHIM = `
@@ -89,6 +89,28 @@ function headerCheck() {
   for (const u of ['https://x.com/i/grok', 'https://notgrok.com/', 'https://grok.com.evil.test/']) check(`[標頭] 不啟動 ${u}`, !hit(u));
 }
 
+// Gemini 2026-12 新版：用真的 Lexical 編輯器，才驗得到換行與選取同步
+const LEXICAL = !SITES.includes('gemininew') ? '' : require('esbuild').buildSync({
+  stdin: { resolveDir: path.join(__dirname, '..'), contents: `
+    import { createEditor, $getRoot, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, COMMAND_PRIORITY_HIGH } from 'lexical'; import { registerRichText } from '@lexical/rich-text';
+    const ed = document.querySelector('[data-test-id=prompt-input]'), card = document.querySelector('.card'), slot = document.getElementById('slot');
+    const editor = createEditor({ onError: (e) => console.error(String(e)) }); editor.setRootElement(ed); registerRichText(editor);
+    // 實機的 Gemini 會把軟換行變成新段落
+    editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined), COMMAND_PRIORITY_HIGH);
+    window.__sent = []; window.__text = () => editor.getEditorState().read(() => $getRoot().getChildren().map((n) => n.getTextContent()));
+    editor.registerUpdateListener(() => { const t = __text();
+      card.style.borderRadius = t.length > 1 ? '32px' : '9999px';
+      slot.replaceChildren(); if (t.join('').trim()) { const b = document.createElement('button'); b.type = 'submit'; b.dataset.testId = 'send-button'; b.textContent = 's'; slot.append(b); } });
+    document.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); __sent.push(__text().join('\\n')); });` },
+  bundle: true, write: false, format: 'iife', minify: true, define: { 'process.env.NODE_ENV': '"production"' } }).outputFiles[0].text.replace(/<\/script/g, '<\\/script');
+PAGES.gemininew = {
+  url: 'https://gemini.google.com/app', csp: "require-trusted-types-for 'script'; trusted-types *",
+  html: `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:rgb(250,249,249);font:16px sans-serif}.wrap{padding:200px 120px}
+    .card{position:relative;box-sizing:border-box;min-height:64px;border-radius:9999px;background:#fff;padding:12px 16px;box-shadow:rgba(0,0,0,.04) 0 0 20px;display:flex;align-items:center}
+    [data-test-id=prompt-input]{flex:1;outline:none;line-height:24px}[data-test-id=prompt-input] p{margin:0}</style></head>
+    <body><div class="wrap"><form><div class="card"><div contenteditable="true" role="textbox" data-test-id="prompt-input"></div><span id="slot"></span></div></form></div><script>${LEXICAL}</script></body></html>`,
+};
+
 const results = [];
 function check(name, cond, detail) {
   results.push({ name, ok: !!cond, detail });
@@ -145,7 +167,7 @@ async function runSite(engineName, browser, site) {
   let { ctx, page, errors } = await setup(browser, site, { 'pp.prompts': [], 'pp.tags': [] });
   const before = { right: 1100 - 120 };
   const cb = await cardBox(page);
-  const radius = site === 'claude' ? 16 : site === 'chatgpt' ? 28 : site === 'grok' ? 29 : 24;
+  const radius = site === 'claude' ? 16 : site === 'chatgpt' ? 28 : site === 'grok' ? 29 : site === 'gemininew' ? 32 : 24;
   const W = radius * 2;
   check(`${tag} 卡片加上 pp- class`, /\bpp-/.test(cb.cls), cb.cls);
   check(`${tag} 卡片右緣不動`, Math.abs(cb.right - before.right) < 1.5, { now: cb.right, before: before.right });
@@ -158,7 +180,7 @@ async function runSite(engineName, browser, site) {
   check(`${tag} 燈條寬 6px`, cb.afterW === '6px', cb.afterW);
   check(`${tag} 燈條 left=R-3`, Math.abs(parseFloat(cb.afterL) - (radius - 3)) < 0.6, cb.afterL);
   // Grok 單行只有 58px 高（內距框 56px）：燈條改為置中、最短 24px → top=(56-24)/2
-  const pillTop = site === 'grok' ? 16 : radius - 3;
+  const pillTop = site === 'grok' ? 16 : site === 'gemininew' ? 20 : radius - 3;
   check(`${tag} 燈條 top=${pillTop}`, Math.abs(parseFloat(cb.afterT) - pillTop) < 0.6, cb.afterT);
   if (site === 'grok') {
     const bf = await page.evaluate(() => { const c = document.querySelector('.card'), s = getComputedStyle(c, '::before'); return { tr: s.borderTopRightRadius, br: s.borderBottomRightRadius, tl: s.borderTopLeftRadius, sh: s.boxShadow, card: getComputedStyle(c).boxShadow }; });
@@ -192,7 +214,7 @@ async function runSite(engineName, browser, site) {
     check(`${tag} 清單寬 320`, Math.abs(m.width - 320) < 1, m.width);
     check(`${tag} 清單在把手右側 (卡片左+W+4)`, Math.abs(m.left - (cb.left + W + 4)) < 1.5, { left: m.left, expected: cb.left + W + 4 });
     check(`${tag} 空狀態文字`, /還沒有提示詞/.test(m.text), m.text);
-    const ACTIVE = { claude: 'rgb(217, 119, 87)', chatgpt: 'rgb(58, 131, 247)', gemini: 'rgb(0, 0, 0)', grok: 'rgb(16, 132, 254)' }[site];
+    const ACTIVE = { claude: 'rgb(217, 119, 87)', chatgpt: 'rgb(58, 131, 247)', gemini: 'rgb(0, 0, 0)', gemininew: 'rgb(0, 0, 0)', grok: 'rgb(16, 132, 254)' }[site];
     check(`${tag} 燈條變該站主色`, (await cardBox(page)).afterBg === ACTIVE, (await cardBox(page)).afterBg);
     if (SHOT_DIR && site === 'claude') await page.screenshot({ path: path.join(SHOT_DIR, `${engineName}_${site}_open_empty.png`), clip: { x: cb.left - 10, y: cb.top - 20, width: 420, height: 200 } });
   }
@@ -292,7 +314,15 @@ async function runSite(engineName, browser, site) {
   await sleep(300);
   const ins = await page.evaluate(() => { const ed = document.querySelector('[contenteditable=true]'); return { text: ed.innerText, ps: ed.querySelectorAll('p').length }; });
   check(`${tag} 插入文字`, /line one/.test(ins.text) && /line three/.test(ins.text), ins);
-  if (SHOT_DIR && site === 'grok') await page.screenshot({ path: path.join(SHOT_DIR, `${engineName}_grok_text.png`) });
+  if (site === 'gemininew') {
+    const tx = await page.evaluate(() => __text());
+    check(`${tag} Lexical 內部：換行與空行保留`, JSON.stringify(tx) === '["line one","","line three"]', tx);
+    check(`${tag} 填入多行時沒有誤送出`, (await page.evaluate(() => __sent.length)) === 0);
+    await sleep(1100);
+    const w2 = await page.evaluate(() => getComputedStyle(document.querySelector('.card')).getPropertyValue('--pp-w'));
+    check(`${tag} 變多行後把手寬度不變`, w2 === '64px', w2);
+  }
+  if (SHOT_DIR && /grok|gemininew/.test(site)) await page.screenshot({ path: path.join(SHOT_DIR, `${engineName}_${site}_text.png`) });
   if (site === 'claude') check(`${tag} Claude 多行成獨立段落（≥3 段）`, ins.ps >= 3, ins);
   // 填空 + 自動送出
   await page.mouse.move(5, 5); await sleep(500);

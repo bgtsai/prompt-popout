@@ -2,7 +2,7 @@
 // @name               Prompt Popout
 // @name:zh-TW         Prompt Popout 提示詞快選
 // @namespace          https://github.com/bgtsai
-// @version            1.5.1
+// @version            1.5.2
 // @author             bgtsai
 // @description        Adds a handle to the left of AI chat inputs; hover it to pop out your saved prompts and click one to insert it.
 // @description:zh-TW  在 AI 聊天輸入框左側加一個把手，滑過即彈出已存的提示詞清單，點選即填入。
@@ -63,6 +63,7 @@
 
   const OPEN_DELAY_MS = 250;                 // 進入觸發區後延遲開啟（ms）
   const CLOSE_DELAY_MS = 350;                // 離開後延遲關閉（ms）
+  const LEXICAL_SELECTION_SYNC_MS = 60;      // 移動游標後，等 Lexical 從 selectionchange 更新自己的選取（ms）
   const SEND_POLL_INTERVAL_MS = 100;         // 輪詢送出鈕間隔（ms）
   const SEND_POLL_TIMEOUT_MS = 4000;         // 等送出鈕的上限（ms）
   const TOOLTIP_MAX_CHARS = 300;
@@ -81,8 +82,9 @@
       send: ['[data-testid="send-button"]', '#composer-submit-button'],
     },
     gemini: {
-      input: ['rich-textarea div.ql-editor[contenteditable="true"]', 'div.ql-editor[contenteditable="true"]'],
-      send: ['button.send-button.submit', 'button:has(mat-icon[data-mat-icon-name="send"])', '.send-button-container button'],
+      // 2026-12 Gemini 改版：Quill 換成 Lexical。舊選擇器留著，給還沒換到新版的帳號
+      input: ['[data-test-id="prompt-input"][contenteditable="true"]', 'form [data-lexical-editor="true"][contenteditable="true"]', 'rich-textarea div.ql-editor[contenteditable="true"]', 'div.ql-editor[contenteditable="true"]'],
+      send: ['button[data-test-id="send-button"]', 'button.send-button.submit', 'button:has(mat-icon[data-mat-icon-name="send"])', '.send-button-container button'],
     },
     grok: {
       // 頁面上另有一個 aria-hidden 的 textarea，不可用寬鬆的 textarea 選擇器
@@ -606,8 +608,11 @@
   };
   const selectedTagIds = new Set(); // 篩選狀態只存在記憶體
 
-  function readRadius(cs) {
-    const r = Math.round(parseFloat(cs.borderTopLeftRadius));
+  // 膠囊形常寫成 9999px（Gemini），瀏覽器實際只畫到高度的一半；照原值算，把手會寬到近兩萬 px
+  function readRadius(card, cs) {
+    const halfH = card.getBoundingClientRect().height / 2;
+    const raw = parseFloat(cs.borderTopLeftRadius);
+    const r = Math.round(halfH > 0 ? Math.min(raw, halfH) : raw);
     return Number.isFinite(r) && r > 0 ? r : FALLBACK_RADIUS_PX;
   }
 
@@ -639,7 +644,7 @@
   function attachCard(card) {
     // 原左內距與圓角必須在加 class 之前讀，加了之後讀到的是我們改過的值
     const cs = getComputedStyle(card);
-    state.radius = readRadius(cs);
+    state.radius = readRadius(card, cs);
     state.blockW = state.radius * 2;
     card._ppPaddingLeft = cs.paddingLeft || '0px';
     const isStatic = cs.position === 'static';
@@ -702,7 +707,7 @@
   function recomputeColors(force) {
     const card = state.card;
     if (!card) return;
-    const newR = readRadius(getComputedStyle(card));
+    const newR = readRadius(card, getComputedStyle(card));
     if (newR !== state.radius) {
       state.radius = newR;
       state.blockW = newR * 2;
@@ -1022,14 +1027,43 @@
     }
   }
 
-  function insertText(el, text) {
+  // Lexical（Gemini 2026-12 起）：insertText 會把換行整個吃掉，所以逐行輸入，行間送「軟換行」（等同 Shift+Enter，不會觸發送出）。
+  // 不用 paste：Firefox 會把腳本建立的 ClipboardEvent 內容清空，編輯器收到空字串卻仍當成已處理，文字就不見了。
+  async function insertIntoLexical(el, text) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const before = el.textContent;
+    el.focus();
+    // 游標必須放進最後一段文字裡；停在編輯器根節點尾端時，Firefox 的 insertText 會被丟掉（execCommand 仍回傳 true）
+    let last = el;
+    while (last.lastChild && last.lastChild.nodeName !== 'BR') last = last.lastChild;
+    moveCaretToEnd(last);
+    await wait(LEXICAL_SELECTION_SYNC_MS);
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (i > 0) {
+        const ev = new InputEvent('beforeinput', { inputType: 'insertLineBreak', bubbles: true, cancelable: true });
+        el.dispatchEvent(ev);
+        if (!ev.defaultPrevented) warn('編輯器沒有接手換行，這一行可能跟上一行黏在一起');
+        await wait(0); // 等 Lexical 把更新寫回 DOM，下一行才會接在新的位置
+      }
+      if (lines[i]) {
+        if (!document.execCommand('insertText', false, lines[i])) warn('insertText 失敗，這一行沒有填入');
+        await wait(0);
+      }
+    }
+    return el.textContent !== before;
+  }
+
+  // 回傳 false＝確定沒填進去（呼叫端據此不自動送出，免得送出使用者原本打到一半的內容）
+  async function insertText(el, text) {
+    if (el.matches('[data-lexical-editor="true"]')) return insertIntoLexical(el, text);
     if (el instanceof HTMLTextAreaElement) {
       // 用原生 setter，框架（React）才會認得這次變更
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
       setter.call(el, el.value + text);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.focus();
-      return;
+      return true;
     }
     // 直接改 DOM 會被編輯器還原，必須走 execCommand 讓編輯器自己的輸入管線處理
     el.focus();
@@ -1052,6 +1086,7 @@
       dispatchPaste(el, text, html);
     }
     el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
   }
 
   function autoSend() {
@@ -1162,7 +1197,8 @@
       }
       const input = findInput();
       if (!input) { await showMessage(T.inputNotFound); return; }
-      insertText(input, text);
+      const inserted = await insertText(input, text);
+      if (!inserted) { warn('文字沒有填進輸入框，不自動送出'); return; }
       if (p.autoSend) autoSend();
     } catch (e) {
       warn('使用提示詞失敗', e);
