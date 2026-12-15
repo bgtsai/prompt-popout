@@ -2,7 +2,7 @@
 // @name               Prompt Popout
 // @name:zh-TW         Prompt Popout 提示詞快選
 // @namespace          https://github.com/bgtsai
-// @version            1.6.0
+// @version            1.7.0
 // @author             bgtsai
 // @description        Adds a handle to the left of AI chat inputs; hover it to pop out your saved prompts and click one to insert it.
 // @description:zh-TW  在 AI 聊天輸入框左側加一個把手，滑過即彈出已存的提示詞清單，點選即填入。
@@ -18,6 +18,8 @@
 // @grant              GM_getValue
 // @grant              GM_setValue
 // @grant              GM_registerMenuCommand
+// @grant              GM_xmlhttpRequest
+// @connect            api.github.com
 // @run-at             document-end
 // @noframes
 // ==/UserScript==
@@ -34,6 +36,9 @@
   const STORE_PROMPTS = 'pp.prompts';
   const STORE_TAGS = 'pp.tags';
   const STORE_TRASH = 'pp.trash';
+  const STORE_SYNC = 'pp.sync';              // 同步設定（含權杖，只留在這個瀏覽器）
+  const STORE_SYNC_STATUS = 'pp.syncStatus'; // 上次成功時間與錯誤
+  const STORE_SYNC_META = 'pp.syncMeta';     // 排序時間與永久刪除紀錄
 
   const EXPORT_FORMAT = 'prompt-popout';
   const EXPORT_VERSION = 1;
@@ -353,10 +358,14 @@
   }
   const getPrompts = () => loadArray(STORE_PROMPTS);
   const getTags = () => loadArray(STORE_TAGS);
-  const setPrompts = (a) => GM_setValue(STORE_PROMPTS, a);
-  const setTags = (a) => GM_setValue(STORE_TAGS, a);
+  const setPrompts = (a) => { GM_setValue(STORE_PROMPTS, a); scheduleSync(); };
+  const setTags = (a) => { GM_setValue(STORE_TAGS, a); scheduleSync(); };
   const getTrash = () => loadArray(STORE_TRASH);
-  const setTrash = (a) => GM_setValue(STORE_TRASH, a);
+  const setTrash = (a) => { GM_setValue(STORE_TRASH, a); scheduleSync(); };
+
+  // 同步靠時間比先後，所以新時間一定要比這筆原本的晚（同一毫秒內連續操作、或另一台電腦時鐘較快時）
+  const stampAfter = (t) => Math.max(Date.now(), (t || 0) + 1);
+  const entryTime = (e) => Math.max(e.deletedAt || 0, e.item.updatedAt || 0);
 
   // ───────────────────────── 回收桶 ─────────────────────────
   // 每筆：{ kind: 'prompt'|'tag', item, deletedAt(ms), index, afterId, promptIds(只有標籤) }，最近刪的在最前面。
@@ -365,7 +374,7 @@
   function putInTrash(kind, list, id, extra) {
     const index = list.findIndex((x) => x.id === id);
     if (index < 0) return false;
-    const entry = Object.assign({ kind, item: list[index], deletedAt: Date.now(), index, afterId: index > 0 ? list[index - 1].id : null }, extra);
+    const entry = Object.assign({ kind, item: list[index], deletedAt: stampAfter(list[index].updatedAt), index, afterId: index > 0 ? list[index - 1].id : null }, extra);
     setTrash([entry, ...getTrash()]);
     return true;
   }
@@ -379,7 +388,7 @@
   function trashTag(id) {
     const tags = getTags();
     const hasTag = (p) => (p.tagIds || []).includes(id);
-    const strip = (p) => (hasTag(p) ? Object.assign({}, p, { tagIds: p.tagIds.filter((x) => x !== id), updatedAt: Date.now() }) : p);
+    const strip = (p) => (hasTag(p) ? Object.assign({}, p, { tagIds: p.tagIds.filter((x) => x !== id), updatedAt: stampAfter(p.updatedAt) }) : p);
     const prompts = getPrompts();
     const trashed = getTrash();
     const promptIds = [...prompts, ...trashed.filter((e) => e.kind === 'prompt').map((e) => e.item)].filter(hasTag).map((p) => p.id);
@@ -401,23 +410,30 @@
 
   // 先放回清單、再從回收桶移除，理由同上
   function restoreEntry(entry) {
-    const item = Object.assign({}, entry.item, { updatedAt: Date.now() });
+    const item = Object.assign({}, entry.item, { updatedAt: stampAfter(entryTime(entry)) });
     if (entry.kind === 'prompt') {
       const list = getPrompts();
       if (list.some((x) => x.id === item.id)) item.id = newId();
       setPrompts(insertBack(list, entry, item));
+      markOrder('prompts');
       setTrash(getTrash().filter((e) => !sameEntry(e, entry)));
       return;
     }
     const tags = getTags();
     const twin = tags.find((t) => String(t.name).toLowerCase() === String(item.name).toLowerCase());
-    if (!twin) setTags(insertBack(tags, entry, item)); // 已有同名標籤就併進去，不會出現兩個
+    if (!twin) { setTags(insertBack(tags, entry, item)); markOrder('tags'); } // 已有同名標籤就併進去，不會出現兩個
     const tagId = twin ? twin.id : item.id;
     const owners = new Set(entry.promptIds || []);
     const attach = (p) => (owners.has(p.id) && !(p.tagIds || []).includes(tagId)
-      ? Object.assign({}, p, { tagIds: [...(p.tagIds || []), tagId], updatedAt: Date.now() }) : p);
+      ? Object.assign({}, p, { tagIds: [...(p.tagIds || []), tagId], updatedAt: stampAfter(p.updatedAt) }) : p);
     setPrompts(getPrompts().map(attach));
     setTrash(getTrash().filter((e) => !sameEntry(e, entry)).map((e) => (e.kind === 'prompt' ? Object.assign({}, e, { item: attach(e.item) }) : e)));
+  }
+
+  // 永久刪除：先留紀錄再移除，否則會被另一個瀏覽器同步回來
+  function purge(entries) {
+    markGone(entries);
+    setTrash(getTrash().filter((x) => !entries.some((e) => sameEntry(x, e))));
   }
 
   function formatDeletedAt(ms) {
@@ -428,6 +444,380 @@
     if (d.toDateString() === now.toDateString()) return `${T.today} ${time}`;
     const md = `${d.getMonth() + 1}/${d.getDate()}`;
     return d.getFullYear() === now.getFullYear() ? `${md} ${time}` : `${d.getFullYear()}/${md}`;
+  }
+
+  // ───────────────────────── 同步（v1.7.0，規格第 16 節）─────────────────────────
+  // 資料放使用者自己的 GitHub 私人 repo 的一個 JSON 檔。沒設定就完全不連線。
+  // 合併原則：「本機沒有」不代表「刪掉了」，刪除一定要有紀錄（回收桶或 gone）才算數，
+  // 所以本機資料讀壞、重裝腳本，都不會把遠端清空。
+
+  const SYNC_FILE = 'prompt-popout.json';
+  const SYNC_FORMAT = 'prompt-popout-sync';
+  const SYNC_VERSION = 1;
+  const SYNC_API = 'https://api.github.com';
+  const SYNC_PUSH_DELAY_MS = 3000;           // 最後一次修改後等多久才上傳（ms）
+  const SYNC_PULL_MIN_INTERVAL_MS = 5000;    // 切回分頁時，離上次成功不到這麼久就不再抓（ms）
+  const SYNC_RETRY_MS = 30000;               // 連不上時多久後自動再試（ms）
+  const SYNC_TIMEOUT_MS = 20000;             // 單一請求逾時（ms）
+  const SYNC_CONFLICT_TRIES = 5;             // 別的瀏覽器同時寫入時，重抓合併的次數上限
+  const SYNC_CONFLICT_WAIT_MS = 400;         // 每次重試前多等的時間，乘上次數（ms）
+  const SYNC_TRANSIENT = ['network', 'timeout', 'server', 'rate', 'conflict'];  // 等一下可能自己會好的錯誤
+
+  // { repo, token }。權杖只存在這裡：不進匯出檔、不上傳、不寫進 log
+  const getSyncConfig = () => { const c = GM_getValue(STORE_SYNC, null); return c && c.repo && c.token ? c : null; };
+  // { okAt, error, errorAt }
+  const getSyncStatus = () => GM_getValue(STORE_SYNC_STATUS, null) || {};
+
+  // { orderAt: { prompts, tags }, gone: { id: 永久刪除時間 } }。沒開同步時也記，之後才開也不會讓永久刪除的跑回來
+  function getSyncMeta() {
+    const m = GM_getValue(STORE_SYNC_META, null) || {};
+    return { orderAt: Object.assign({ prompts: 0, tags: 0 }, m.orderAt), gone: Object.assign({}, m.gone) };
+  }
+  function markOrder(which) {
+    const m = getSyncMeta();
+    m.orderAt[which] = Math.max(Date.now(), m.orderAt[which] + 1);
+    GM_setValue(STORE_SYNC_META, m);
+  }
+  function markGone(entries) {
+    const m = getSyncMeta();
+    for (const e of entries) m.gone[e.item.id] = stampAfter(entryTime(e));
+    GM_setValue(STORE_SYNC_META, m);
+  }
+
+  class SyncError extends Error {
+    constructor(code, detail) { super(detail ? `${code}: ${detail}` : code); this.code = code; }
+  }
+
+  // ── 合併（純函式，不碰儲存與網路）──
+
+  const isRecord = (x) => !!x && typeof x === 'object' && typeof x.id === 'string';
+  const isPromptRecord = (x) => isRecord(x) && typeof x.text === 'string';
+  const isTagRecord = (x) => isRecord(x) && typeof x.name === 'string';
+  const isTrashEntry = (e) => !!e && typeof e === 'object' && Number.isFinite(e.deletedAt)
+    && (e.kind === 'prompt' ? isPromptRecord(e.item) : e.kind === 'tag' && isTagRecord(e.item));
+
+  function cleanData(d) {
+    const arr = (a, ok) => (Array.isArray(a) ? a.filter(ok) : []);
+    const at = d.orderAt || {};
+    const gone = {};
+    for (const [id, t] of Object.entries(d.gone || {})) if (Number.isFinite(t)) gone[id] = t;
+    return {
+      orderAt: { prompts: Number(at.prompts) || 0, tags: Number(at.tags) || 0 },
+      prompts: arr(d.prompts, isPromptRecord), tags: arr(d.tags, isTagRecord), trash: arr(d.trash, isTrashEntry), gone,
+    };
+  }
+
+  // 每個 id 在一邊只會有一種最新狀態：在清單裡、在回收桶、已永久刪除
+  function latestById(d) {
+    const map = new Map();
+    const put = (id, t, type, value) => { const old = map.get(id); if (!old || t >= old.t) map.set(id, { t, type, value }); };
+    for (const [id, t] of Object.entries(d.gone)) put(id, t, 'gone', null);
+    for (const e of d.trash) put(e.item.id, entryTime(e), 'trash', e);
+    for (const t of d.tags) put(t.id, t.updatedAt || 0, 'tag', t);
+    for (const p of d.prompts) put(p.id, p.updatedAt || 0, 'prompt', p);
+    return map;
+  }
+
+  // 把 id 換成另一組（同名標籤併成一個、重複的提示詞只留一筆時用）
+  function remapIds(d, tagAlias, promptAlias) {
+    if (!tagAlias.size && !promptAlias.size) return d;
+    const swap = (alias, ids) => [...new Set(ids.map((id) => alias.get(id) || id))];
+    const prompt = (p) => ((p.tagIds || []).some((id) => tagAlias.has(id)) ? Object.assign({}, p, { tagIds: swap(tagAlias, p.tagIds) }) : p);
+    const entry = (e) => {
+      const out = Object.assign({}, e);
+      if (e.kind === 'prompt') out.item = prompt(e.item);
+      else out.promptIds = swap(promptAlias, e.promptIds || []);
+      const alias = e.kind === 'prompt' ? promptAlias : tagAlias;
+      if (alias.has(e.afterId)) out.afterId = alias.get(e.afterId);
+      return out;
+    };
+    return Object.assign({}, d, { prompts: d.prompts.map(prompt), trash: d.trash.map(entry) });
+  }
+
+  const tagKey = (t) => t.name.trim().toLowerCase();
+
+  // 第一次連上：兩個瀏覽器的 id 是各自產生的，所以照內容比對，跟遠端完全相同的本機那筆不要
+  function dropDuplicates(local, remote) {
+    const remoteTags = new Map(remote.tags.map((t) => [tagKey(t), t.id]));
+    const tagAlias = new Map();
+    for (const t of local.tags) { const id = remoteTags.get(tagKey(t)); if (id && id !== t.id) tagAlias.set(t.id, id); }
+    const l = remapIds(Object.assign({}, local, { tags: local.tags.filter((t) => !tagAlias.has(t.id)) }), tagAlias, new Map());
+    const promptKey = (d) => {
+      const live = new Set(d.tags.map((t) => t.id).concat(remote.tags.map((t) => t.id)));
+      return (p) => JSON.stringify([p.title, p.text, !!p.fill, !!p.autoSend, (p.tagIds || []).filter((id) => live.has(id)).sort()]);
+    };
+    const keyL = promptKey(l), keyR = promptKey(remote);
+    const entryKey = (key) => (e) => e.kind + (e.kind === 'tag' ? tagKey(e.item) : key(e.item));
+    const remotePrompts = new Map(remote.prompts.map((p) => [keyR(p), p.id]));
+    const remoteTrash = new Map(remote.trash.map((e) => [entryKey(keyR)(e), e.item.id]));
+    const promptAlias = new Map();
+    const keepPrompt = (p) => { const id = remotePrompts.get(keyL(p)); if (!id || id === p.id) return true; promptAlias.set(p.id, id); return false; };
+    const keepEntry = (e) => { const id = remoteTrash.get(entryKey(keyL)(e)); return !id || id === e.item.id; };
+    const kept = Object.assign({}, l, { prompts: l.prompts.filter(keepPrompt), trash: l.trash.filter(keepEntry) });
+    return remapIds(kept, new Map(), promptAlias);
+  }
+
+  // 時間相同時以遠端為準：所有瀏覽器都向同一份遠端看齊，結果才會一致
+  function mergeData(localIn, remote, firstTime) {
+    const local = firstTime ? dropDuplicates(localIn, remote) : localIn;
+    const a = latestById(remote), b = latestById(local);
+    const win = new Map(a);
+    for (const [id, rec] of b) { const r = a.get(id); if (!r || rec.t > r.t) win.set(id, rec); }
+
+    const order = (which, type) => {
+      const localFirst = local.orderAt[which] > remote.orderAt[which];
+      const [first, second] = localFirst ? [local, remote] : [remote, local];
+      const ids = new Set([...first[which], ...second[which]].map((x) => x.id));
+      // 另一邊清單裡沒有、但最後狀態是在清單裡的都要收進來，不能漏
+      for (const [id, rec] of win) if (rec.type === type) ids.add(id);
+      return [...ids].map((id) => win.get(id)).filter((rec) => rec.type === type).map((rec) => rec.value);
+    };
+    const gone = Object.assign({}, remote.gone);
+    for (const [id, t] of Object.entries(local.gone)) if (!(gone[id] >= t)) gone[id] = t;
+    const merged = {
+      orderAt: { prompts: Math.max(local.orderAt.prompts, remote.orderAt.prompts), tags: Math.max(local.orderAt.tags, remote.orderAt.tags) },
+      prompts: order('prompts', 'prompt'),
+      tags: order('tags', 'tag'),
+      trash: [...win.values()].filter((r) => r.type === 'trash').map((r) => r.value)
+        .sort((x, y) => y.deletedAt - x.deletedAt || (x.item.id < y.item.id ? -1 : 1)),
+      gone,
+    };
+
+    // 兩邊各建了同名標籤：併成一個，留遠端那個。不留刪除紀錄——別的瀏覽器帶著舊 id 來時會再併一次
+    const remoteIds = new Set(remote.tags.map((t) => t.id));
+    const keep = new Map();
+    for (const t of merged.tags) { const k = tagKey(t); if (!keep.has(k) || (!remoteIds.has(keep.get(k)) && remoteIds.has(t.id))) keep.set(k, t.id); }
+    const alias = new Map(merged.tags.filter((t) => keep.get(tagKey(t)) !== t.id).map((t) => [t.id, keep.get(tagKey(t))]));
+    merged.tags = merged.tags.filter((t) => !alias.has(t.id));
+    return remapIds(merged, alias, new Map());
+  }
+
+  // ── 本機讀寫 ──
+
+  function readLocalData() {
+    return cleanData(Object.assign({ prompts: getPrompts(), tags: getTags(), trash: getTrash() }, getSyncMeta()));
+  }
+  // 直接寫儲存、不經過 setPrompts 那幾個，否則會再排一次上傳
+  function writeLocalData(d, before) {
+    const put = (key, now, old) => { if (JSON.stringify(now) === JSON.stringify(old)) return false; GM_setValue(key, now); return true; };
+    const changed = [put(STORE_TAGS, d.tags, before.tags), put(STORE_PROMPTS, d.prompts, before.prompts), put(STORE_TRASH, d.trash, before.trash)].some(Boolean);
+    put(STORE_SYNC_META, { orderAt: d.orderAt, gone: d.gone }, { orderAt: before.orderAt, gone: before.gone });
+    return changed;
+  }
+
+  // ── GitHub ──
+
+  function toBase64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(s);
+  }
+  function fromBase64(b64) {
+    return new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  }
+
+  // 一律走 GM_xmlhttpRequest：網站的 CSP 會擋頁面 fetch（Grok 實測）
+  function githubRequest(cfg, method, path, body, accept) {
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method,
+        // GitHub 的 GET 回應允許快取 60 秒，會拿到舊內容與舊 sha，所以每次網址都不同
+        url: SYNC_API + path + (method === 'GET' ? `?t=${Date.now()}` : ''),
+        headers: {
+          Authorization: `Bearer ${cfg.token}`,
+          Accept: accept || 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json',
+        },
+        data: body ? JSON.stringify(body) : undefined,
+        anonymous: true,
+        timeout: SYNC_TIMEOUT_MS,
+        onload: resolve,
+        onerror: (e) => reject(new SyncError('network', e && e.error ? String(e.error) : '')),
+        ontimeout: () => reject(new SyncError('timeout')),
+        onabort: () => reject(new SyncError('network', 'aborted')),
+      });
+    });
+  }
+
+  function httpError(res) {
+    const s = res.status;
+    if (s === 401) return new SyncError('auth');
+    if (s === 429 || (s === 403 && /x-ratelimit-remaining:\s*0\b|retry-after:/i.test(res.responseHeaders || ''))) return new SyncError('rate');
+    if (s === 403) return new SyncError('forbidden');
+    if (s === 404) return new SyncError('noRepo');
+    if (s >= 500) return new SyncError('server', String(s));
+    return new SyncError('http', String(s));
+  }
+
+  const repoPath = (cfg) => `/repos/${cfg.repo}`;
+  const filePath = (cfg) => `${repoPath(cfg)}/contents/${SYNC_FILE}`;
+
+  async function checkRepo(cfg) {
+    const res = await githubRequest(cfg, 'GET', repoPath(cfg));
+    if (res.status !== 200) throw httpError(res);
+    // 公開 repo 任何人都看得到提示詞，直接擋下
+    if (JSON.parse(res.responseText).private !== true) throw new SyncError('publicRepo');
+  }
+
+  // 回傳 { sha, data }；檔案還不存在時 sha 是 null
+  async function fetchRemote(cfg) {
+    const res = await githubRequest(cfg, 'GET', filePath(cfg));
+    if (res.status === 404) {
+      await checkRepo(cfg); // 分辨「檔案還沒建」與「repo 不存在或權杖看不到」
+      return { sha: null, data: cleanData({}) };
+    }
+    if (res.status !== 200) throw httpError(res);
+    let parsed, sha;
+    try {
+      const info = JSON.parse(res.responseText);
+      sha = info.sha;
+      let text;
+      if (info.encoding === 'base64') text = fromBase64(info.content);
+      else { // 超過 1 MB 時 GitHub 不附內容，要另外抓原文
+        const raw = await githubRequest(cfg, 'GET', filePath(cfg), null, 'application/vnd.github.raw+json');
+        if (raw.status !== 200) throw httpError(raw);
+        text = raw.responseText;
+      }
+      parsed = JSON.parse(text);
+    } catch (e) {
+      throw e instanceof SyncError ? e : new SyncError('badFile');
+    }
+    // 看不懂的檔案不覆寫，避免毀掉使用者的資料
+    if (!parsed || parsed.format !== SYNC_FORMAT) throw new SyncError('badFile');
+    if (!(parsed.version <= SYNC_VERSION)) throw new SyncError('newerFile');
+    return { sha, data: cleanData(parsed) };
+  }
+
+  // 回傳 true＝寫入成功；false＝別的瀏覽器先寫了，要重抓合併
+  async function pushRemote(cfg, data, sha) {
+    const text = JSON.stringify(Object.assign({ format: SYNC_FORMAT, version: SYNC_VERSION }, data), null, 1);
+    const body = { message: 'Prompt Popout sync', content: toBase64(text) };
+    if (sha) body.sha = sha;
+    const res = await githubRequest(cfg, 'PUT', filePath(cfg), body);
+    if (res.status === 200 || res.status === 201) return true;
+    if (res.status === 409 || (res.status === 422 && /sha/i.test(res.responseText || ''))) return false;
+    throw httpError(res);
+  }
+
+  // ── 流程 ──
+
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sameConfig = (a, b) => !!a && !!b && a.repo === b.repo && a.token === b.token;
+
+  // connecting＝設定中、還沒存下來；firstTime＝兩邊第一次合併，要照內容去重
+  async function syncRound(cfg, { connecting = false, firstTime = false } = {}) {
+    for (let i = 0; i < SYNC_CONFLICT_TRIES; i++) {
+      if (i) await sleepMs(SYNC_CONFLICT_WAIT_MS * i);
+      const remote = await fetchRemote(cfg);
+      // 等網路的期間使用者可能按了停止同步
+      if (!connecting && !sameConfig(cfg, getSyncConfig())) return;
+      // 讀本機、合併、寫回之間不可有 await：別的分頁或這一頁剛改的內容才不會被舊資料蓋掉
+      const local = readLocalData();
+      const merged = mergeData(local, remote.data, firstTime);
+      if (writeLocalData(merged, local)) refreshOpenViews();
+      if (remote.sha && JSON.stringify(merged) === JSON.stringify(remote.data)) return;
+      if (await pushRemote(cfg, merged, remote.sha)) return;
+    }
+    throw new SyncError('conflict');
+  }
+
+  let syncRunning = null;
+  let syncAgain = false;
+  let syncPushTimer = 0;
+  let syncRetryTimer = 0;
+
+  function saveSyncStatus(error) {
+    const st = getSyncStatus();
+    GM_setValue(STORE_SYNC_STATUS, error ? { okAt: st.okAt || 0, error, errorAt: Date.now() } : { okAt: Date.now(), error: '', errorAt: 0 });
+    if (syncViewRefresh) syncViewRefresh();
+  }
+
+  const toSyncError = (e) => (e instanceof SyncError ? e : new SyncError('unknown', e && e.message));
+
+  // 同一頁一次只跑一輪；跑的途中又有修改，就在結束後再跑一輪
+  function syncNow() {
+    clearTimeout(syncPushTimer);
+    clearTimeout(syncRetryTimer);
+    if (!getSyncConfig()) return Promise.resolve();
+    if (syncRunning) { syncAgain = true; return syncRunning; }
+    syncRunning = (async () => {
+      do {
+        syncAgain = false;
+        const cfg = getSyncConfig();
+        if (!cfg) return;
+        try {
+          await syncRound(cfg);
+          if (sameConfig(cfg, getSyncConfig())) saveSyncStatus('');
+        } catch (err) {
+          const e = toSyncError(err);
+          warn('同步失敗', e.message);
+          if (!sameConfig(cfg, getSyncConfig())) return;
+          saveSyncStatus(e.code);
+          if (SYNC_TRANSIENT.includes(e.code)) syncRetryTimer = setTimeout(syncNow, SYNC_RETRY_MS);
+          return;
+        }
+      } while (syncAgain);
+    })().finally(() => { syncRunning = null; });
+    return syncRunning;
+  }
+
+  // 設定或換權杖：先確認真的能同步才存下來。回傳錯誤代碼，成功是空字串
+  async function connectSync(repo, token) {
+    const old = getSyncConfig();
+    const cfg = { repo, token };
+    if (syncRunning) await syncRunning;
+    try {
+      await checkRepo(cfg);
+      // 換到同一個 repo 的新權杖不算第一次
+      await syncRound(cfg, { connecting: true, firstTime: !(old && old.repo === repo) });
+      GM_setValue(STORE_SYNC, cfg);
+      saveSyncStatus('');
+      return '';
+    } catch (err) {
+      const e = toSyncError(err);
+      warn('連線失敗', e.message);
+      return e.code;
+    }
+  }
+
+  function stopSync() {
+    clearTimeout(syncPushTimer);
+    clearTimeout(syncRetryTimer);
+    GM_setValue(STORE_SYNC, null);
+    GM_setValue(STORE_SYNC_STATUS, null);
+  }
+
+  function scheduleSync() {
+    if (!getSyncConfig()) return;
+    clearTimeout(syncPushTimer);
+    syncPushTimer = setTimeout(syncNow, SYNC_PUSH_DELAY_MS);
+  }
+
+  function onTabBack() {
+    if (document.visibilityState !== 'visible' || !getSyncConfig()) return;
+    const st = getSyncStatus();
+    // 權杖失效這類要使用者處理的錯誤，不在每次切換分頁時重打
+    if (st.error && !SYNC_TRANSIENT.includes(st.error)) return;
+    if (!st.error && Date.now() - (st.okAt || 0) < SYNC_PULL_MIN_INTERVAL_MS) return;
+    syncNow();
+  }
+
+  function startSync() {
+    document.addEventListener('visibilitychange', onTabBack);
+    // 兩個瀏覽器並排時分頁一直看得見，不會有 visibilitychange
+    window.addEventListener('focus', onTabBack);
+    window.addEventListener('online', onTabBack);
+    syncNow();
+  }
+
+  let trashRefresh = null;
+  let syncViewRefresh = null;
+  // 跳出選單不重畫：使用者可能正要點，內容一動就點錯；下次打開自然是新的
+  function refreshOpenViews() {
+    if (trashRefresh) trashRefresh(); // 內部會一起更新管理視窗
+    else if (managerRefresh) managerRefresh();
   }
 
   // ───────────────────────── 顏色換算 ─────────────────────────
@@ -1397,10 +1787,12 @@
       prompts.forEach((p, i) => {
         const move = (delta) => {
           const arr = getPrompts();
-          const j = i + delta;
-          if (j < 0 || j >= arr.length) return;
-          [arr[i], arr[j]] = [arr[j], arr[i]];
+          const at = arr.findIndex((x) => x.id === p.id); // 不用畫面上的位置：別的分頁同步後清單可能已經變了
+          const j = at + delta;
+          if (at < 0 || j < 0 || j >= arr.length) { refresh(); return; }
+          [arr[at], arr[j]] = [arr[j], arr[at]];
           setPrompts(arr);
+          markOrder('prompts');
           refresh();
         };
         list.appendChild(h('div', { class: 'pp-mrow' },
@@ -1478,7 +1870,7 @@
         fill: fillCb.checked,
         autoSend: sendCb.checked,
         tagIds: tagCbs.filter((x) => x.cb.checked).map((x) => x.t.id),  // 只存仍存在的標籤
-        updatedAt: Date.now(),
+        updatedAt: stampAfter(existing && existing.updatedAt),
       };
       const arr = getPrompts();
       const idx = arr.findIndex((p) => p.id === rec.id);
@@ -1501,8 +1893,9 @@
     const purgeAllBtn = h('button', {
       type: 'button', class: 'pp-btn pp-btn-danger', text: T.deleteAll,
       onclick: async () => {
-        if (!(await showConfirm(T.deleteAll, T.confirmDeleteAll(getTrash().length), T.deleteAll))) return;
-        setTrash([]);
+        const shown = getTrash(); // 只刪確認框裡講的那幾筆；等待確認時同步進來的不動
+        if (!(await showConfirm(T.deleteAll, T.confirmDeleteAll(shown.length), T.deleteAll))) return;
+        purge(shown);
         refresh();
       },
     });
@@ -1520,14 +1913,15 @@
           isTag ? null : h('span', { class: 'pp-mrow-tags' }, (e.item.tagIds || []).map((id) => tagMap.get(id)).filter(Boolean).map((t) => tagPill(t))),
           h('span', { class: 'pp-when', text: formatDeletedAt(e.deletedAt) }),
           h('button', { type: 'button', class: 'pp-btn', text: T.restore, onclick: () => { restoreEntry(e); refresh(); } }),
-          h('button', { type: 'button', class: 'pp-btn pp-btn-danger', text: T.del, onclick: () => { setTrash(getTrash().filter((x) => !sameEntry(x, e))); refresh(); } })));
+          h('button', { type: 'button', class: 'pp-btn pp-btn-danger', text: T.del, onclick: () => { purge([e]); refresh(); } })));
       }
       if (managerRefresh) managerRefresh();
     }
-    const close = () => dlg.close();
+    const close = () => { trashRefresh = null; dlg.close(); };
     const footer = h('div', { style: 'display:contents' }, purgeAllBtn, h('span', { class: 'pp-spacer' }),
       h('button', { type: 'button', class: 'pp-btn', text: T.close, onclick: close }));
     const dlg = openDialog({ title: T.trash, body: list, footer, onCancel: close });
+    trashRefresh = refresh;
     refresh();
   }
 
@@ -1536,7 +1930,7 @@
     const list = h('div');
     const nameIn = h('input', { type: 'text', placeholder: T.newTagPlaceholder, style: 'flex:1' });
     const updateTag = (id, patch) => {
-      setTags(getTags().map((t) => (t.id === id ? Object.assign({}, t, patch, { updatedAt: Date.now() }) : t)));
+      setTags(getTags().map((t) => (t.id === id ? Object.assign({}, t, patch, { updatedAt: stampAfter(t.updatedAt) }) : t)));
     };
     const refresh = () => {
       list.textContent = '';
@@ -1723,6 +2117,7 @@
     } catch (e) {
       warn('註冊選單指令失敗', e);
     }
+    startSync();
     requestAnimationFrame(loop);
     log(T.loaded(SCRIPT_VERSION));
   }

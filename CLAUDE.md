@@ -3,7 +3,7 @@
 - 主檔：`prompt_popout.user.js`（自寫腳本，版號 major.minor.patch，任何改動都要 bump `@version`）。
 - 轉檔工具：`tools/convert.html`（舊格式 JSON → 本腳本匯入格式），介面語言跟腳本一樣依瀏覽器自動選。
 - 規格：`docs/SPEC.zh-TW.md`。v1.0.0 是只依這份規格、由沒看過任何既有程式碼的一方實作的；之後改功能時同步更新規格。把手外觀（第 5 節）是使用者逐項定案的，不要任意更動。
-- 儲存鍵只有 `pp.prompts`、`pp.tags`、`pp.trash`；DOM／CSS 一律 `pp-` 前綴。
+- 儲存鍵只有 `pp.prompts`、`pp.tags`、`pp.trash`，加上 v1.7.0 的 `pp.sync`（含權杖）、`pp.syncStatus`、`pp.syncMeta`（排序時間、永久刪除紀錄）；DOM／CSS 一律 `pp-` 前綴。
 
 ## 測試（改完必跑）
 
@@ -13,6 +13,7 @@ npm i lexical @lexical/rich-text esbuild     # regress.js 的 gemini 新版模�
 node tests/check.js prompt_popout.user.js   # 語法、同作用域重複宣告、作用域鏈上看不到的識別字
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node tests/regress.js [腳本] [截圖目錄]   # 三引擎 × 四網站模擬頁（Gemini 新舊版各一）
 PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers node tests/convert_import.js             # 轉檔 → 匯入 → 匯出
+node tests/sync.js                          # 同步：假 GitHub＋兩個瀏覽器環境；--mutants 逐條反證
 node tests/shot.js                          # 重產 README 截圖 docs/img/（清單、編輯頁、填空視窗、填好的輸入框，中英各一）
 ```
 
@@ -27,6 +28,10 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 - 雲端缺 Firefox／WebKit 時：在 playwright 套件的目錄跑 `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw npx playwright install firefox webkit`，Chromium 用 `/opt/pw-browsers` 的連結過去。全套約 6 分鐘，用 `ENGINES=`、`SITES=` 縮小範圍。
 
 ## 下一步：v1.7.0 同步（設計已定案、已授權開工）
+
+**進度（分支 `feat/sync`）**：第 ① 批同步核心完成（合併、讀寫、`connectSync`／`stopSync`／`syncNow`，測試 `tests/sync.js`）。剩第 ② 批介面、第 ③ 批全套回歸與說明文件。
+
+產生權杖網址（官方文件已查）：`https://github.com/settings/personal-access-tokens/new?name=…&description=…&target_name=帳號&expires_in=none&contents=write`；要選哪個 repo 沒有參數，介面要寫明請使用者自己選。
 
 使用者看過設計與 mockup 後同意「照建議直接改」，並已建好私人 repo。v1.6.0 沒問題之後就做這批。
 
@@ -55,7 +60,7 @@ node tests/shot.js                          # 重產 README 截圖 docs/img/（�
 
 **要講清楚的代價**：repo 會保留歷史，「永久刪除」刪不掉歷史裡的內容。
 
-**測試**：用假的 GitHub 伺服器（GM_xmlhttpRequest 替身）模擬兩個瀏覽器：同時改、一邊刪一邊改、409、401、斷網補傳、第一次合併去重。產生權杖網址的預填參數還沒查證，要先查官方文件。
+**測試**：用假的 GitHub 伺服器（GM_xmlhttpRequest 替身）模擬兩個瀏覽器：同時改、一邊刪一邊改、409、401、斷網補傳、第一次合併去重。
 
 ## 待使用者決定
 

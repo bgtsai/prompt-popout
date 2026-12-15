@@ -16,7 +16,7 @@ const GLOBALS = new Set(Object.getOwnPropertyNames(globalThis).concat([
   'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'MutationObserver', 'ResizeObserver', 'Event', 'KeyboardEvent',
   'MouseEvent', 'ClipboardEvent', 'DataTransfer', 'Blob', 'URL', 'FileReader', 'HTMLElement', 'Element', 'Node', 'Range', 'CSS',
   'crypto', 'trustedTypes', 'alert', 'confirm', 'prompt', 'performance', 'InputEvent', 'DOMParser', 'HTMLTextAreaElement', 'HTMLInputElement',
-  'GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_registerMenuCommand', 'GM_info', 'GM', 'unsafeWindow', 'matchMedia', 'self', 'globalThis',
+  'GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest', 'btoa', 'atob', 'GM_info', 'GM', 'unsafeWindow', 'matchMedia', 'self', 'globalThis',
   'arguments', 'undefined', 'Image', 'OffscreenCanvas', 'TextEncoder', 'TextDecoder', 'File', 'innerWidth', 'innerHeight', 'getSelection',
 ]));
 
